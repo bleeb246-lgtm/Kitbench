@@ -1,0 +1,54 @@
+// Geometry checks for the LED channel. Run: npm i manifold-3d@3.4.1 && node tests/lightbar.mjs
+import Module from 'manifold-3d';
+import { readFileSync } from 'node:fs';
+for (const f of ['src/geom.js', 'src/lightbar/geom.js']) (0, eval)(readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
+const M = await Module(); M.setup();
+const G = globalThis.LightBar, K = o => o;
+let fail = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
+const near = (a, b, e = 0.05) => Math.abs(a - b) < e;
+const vol = (a, b) => a.intersect(b).volume();
+
+for (const [tag, over] of [['default', {}], ['thin strip', { stripW: 10, stripT: 3, bendR: 25, lipH: 1.5 }], ['wide strip', { stripW: 16, stripT: 8, bendR: 60 }]]) {
+  const p = { ...G.DEFAULTS, ...over };
+  for (const [k, a] of [['straight', { L: 239.6 }], ['straight', { L: 60 }], ['corner'], ['key'], ['clip'], ['spacer', { T: 19 }]]) {
+    const r = G.part(M, p, k, a), bb = r.box;
+    ok(r.ok && r.pieces === 1 && r.volume > 0 && near(bb.min[2], 0, 1e-3), `${tag}: ${k} ${a ? JSON.stringify(a) : ''} one solid on the bed, ${(r.volume / 1000).toFixed(1)} cc, ${[0, 1, 2].map(i => (bb.max[i] - bb.min[i]).toFixed(1)).join(' x ')}`);
+  }
+  const L = 239.6, ch = G.BUILD.straight(M, K, p, { L }), tb = p.clipBase;
+  const clip = G.BUILD.clip(M, K, p).translate([0, 90, -tb]);
+  ok(vol(ch, clip) < 1e-3, `${tag}: clip clears seated channel`);
+  const lift = vol(ch.translate([0, 0, 1.0]), clip);
+  ok(lift > 0.1, `${tag}: hooks catch a channel pulled 1 mm off (${lift.toFixed(2)} mm3)`);
+  const strip = M.Manifold.cube([p.stripW, L, p.stripT]).translate([-p.stripW / 2, 0, p.floor]);
+  ok(vol(strip, ch) < 1e-3 && vol(strip, clip) < 1e-3, `${tag}: strip clears channel and hooks`);
+  const key = G.BUILD.key(M, K, p).translate([0, -p.jointGap / 2, -G.keyPlate(p)]);
+  const other = ch.translate([0, -L - p.jointGap, 0]);
+  ok(vol(key, ch) < 1e-3 && vol(key, other) < 1e-3 && vol(key, strip) < 1e-3, `${tag}: key drops into both channels, stays under the strip`);
+  ok(G.keyPlate(p) < tb, `${tag}: key is thinner than the clip gap`);
+  // corner: key into its entry tangent; strip band through the bend
+  const c = G.BUILD.corner(M, K, p), W = G.chW(p);
+  // channel (x,y,z) -> corner frame (y, z, x+W/2)
+  const toC = m => m.transform([0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, W / 2, 1]);
+  ok(vol(toC(key), c) < 1e-3, `${tag}: key fits the corner tangent`);
+  const E = G.cornerE(p), Rb = p.bendR + p.floor, ring = (r0, r1) => M.Manifold.cylinder(p.stripW, r1, r1, 256).subtract(M.Manifold.cylinder(p.stripW, r0, r0, 256));
+  const bent = ring(p.bendR - p.stripT, p.bendR - 0.05).intersect(M.Manifold.cube([200, 200, 99]).translate([0, -200, 0])).translate([G.TAN, Rb, (W - p.stripW) / 2]);
+  ok(vol(bent, c) < 0.05, `${tag}: bent strip clears the corner lips`);
+  const bb = c.boundingBox(); ok(near(bb.max[0], E) && near(bb.max[1], E), `${tag}: corner leg ${E.toFixed(1)}`);
+  const strain = 1.5 * p.armT * (p.hook - p.clipGap) / (p.armL - 3) ** 2;
+  ok(strain < 0.015, `${tag}: clip arm strain ${(strain * 100).toFixed(2)} % < 1.5 %`);
+}
+
+const sum = (p, l) => l.pcs.reduce((a, q) => a + q.L + p.jointGap, 0) + l.corners.length * G.cornerStrip(p);
+for (const [tag, over] of [['closet', {}], ['cleat', { cleatTIn: 0.75 }], ['L', { right: false }], ['shelf only', { left: false, right: false }], ['manual', { autoLegs: false, legLIn: 20, legRIn: 12 }]]) {
+  const p = { ...G.DEFAULTS, ...over }, l = G.layout(p);
+  ok(near(sum(p, l), l.need), `${tag}: pieces add up to the strip path (${l.need.toFixed(1)} mm)`);
+  const joints = l.pcs.length + l.corners.length - 1;
+  ok(l.keys.length === joints, `${tag}: ${joints} joints, ${l.keys.length} keys`);
+  ok(l.pcs.every(q => q.L <= p.maxLen), `${tag}: every piece fits the bed`);
+  console.log('     ', G.bom(p, l).map(b => `${b.qty}x ${b.name}`).join(', '), '| drop', (l.legDrop.l / 25.4).toFixed(1), (l.legDrop.r / 25.4).toFixed(1), '| cut', l.cutAt, l.warn.join(' / '));
+}
+const l = G.layout(G.DEFAULTS), p = G.DEFAULTS;
+// across the closet: clip + corner + shelf pieces + corner + clip = wall to wall
+ok(near(l.shelf + 2 * G.cornerE(p) + 2 * p.clipBase, 64.2 * 25.4), 'shelf run closes wall to wall at 64.2 in');
+console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);
