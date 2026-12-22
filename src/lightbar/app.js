@@ -2,8 +2,8 @@
   'use strict';
   const G = window.TrayGeom, B = window.LightBar, $ = id => document.getElementById(id), KEY = 'lightbar-v1';
   const VIEW = { benchIn: 32, fx: 'white', color: '#ff5a1f', cct: 4000, bri: 80 };
-  const NUM = ['wallIn', 'shelfIn', 'legLIn', 'legRIn', 'cleatTIn', 'cleatHIn', 'stripW', 'stripT', 'stripL', 'cutPitch', 'bendR', 'clr', 'lipH', 'floor', 'holeD', 'holePitch', 'maxLen', 'pegClr', 'clipGap', 'clipsPer', 'cct', 'bri'];
-  const BOOL = ['left', 'right', 'autoLegs'], TXT = ['fx', 'color'];
+  const NUM = ['wallIn', 'shelfIn', 'legLIn', 'legRIn', 'cleatTIn', 'cleatHIn', 'stripW', 'stripT', 'stripL', 'cutPitch', 'bendR', 'clr', 'lipH', 'floor', 'holeD', 'holePitch', 'maxLen', 'pegClr', 'clipGap', 'clipsPer', 'troughEndIn', 'wireD', 'cct', 'bri'];
+  const BOOL = ['left', 'right', 'autoLegs', 'trough'], TXT = ['fx', 'color'];
   const fresh = () => ({ ...B.DEFAULTS, ...VIEW });
   let P = fresh(), M = null, lay = null, list = [], tab = 'run', sel = 0;
   const cache = new Map();
@@ -56,7 +56,7 @@
 
   function buildRun() {
     clear(room); clear(parts); clear(glow); ribs = [];
-    const W = lay.W, Zs = lay.Zs, y0 = -setback, y1 = DEPTH - setback, bz = P.benchIn * B.IN, low = Math.min(bz - 60, Zs - Math.max(lay.legDrop.l, lay.legDrop.r) - 60, Zs - 200);
+    const W = lay.W, Zs = lay.Zs, y0 = -setback, y1 = DEPTH - setback, bz = P.benchIn * B.IN, low = Math.min(bz - 60, Zs - Math.max(lay.legDrop.l, lay.legDrop.r) - 60, Zs - 200, lay.troughs.length ? P.troughEndIn * B.IN - 60 : Zs);
     slab(-12, y0 - 330, low, 0, y1, Zs + 260, mats.wall); slab(W, y0 - 330, low, W + 12, y1, Zs + 260, mats.wall); slab(-12, y1, low, W + 12, y1 + 12, Zs + 260, mats.wall);
     slab(0, y0, Zs, W, y1, Zs + 19, mats.wood);
     if (bz < Zs - 250) slab(12, y1 - 610, bz - 89, W - 12, y1, bz, mats.bench);
@@ -66,6 +66,10 @@
     for (const c of lay.clips) { put('clip', {}, mats.clip, Y, V(c.t), V(c.n), at(c.o, c.n, -tb)); if (c.S) put('spacer', { T: c.S }, mats.clip, Y, V(c.t), V(c.n), at(c.o, c.n, -tb - c.S)); }
     for (const k of lay.keys) put('key', {}, mats.key, Y, V(k.t), V(k.n), at(k.o, k.n, -B.keyPlate(P) + e));
     for (const s of lay.pcs) put('straight', { L: s.L }, mats.ch, Y, V(s.t), V(s.n), at(s.o, s.n, 2 * e));
+    for (const s of lay.troughs) {
+      put('trough', { L: s.L }, mats.ch, Y, V(s.t), V(s.n), at(s.o, s.n, 2 * e));
+      put('cap', { L: s.L }, mats.ch, Y.clone().negate(), V(s.t), V(s.n).negate(), at(s.o, s.n, B.troughH(P) + 3 * e));
+    }
     for (const c of lay.corners) put('corner', {}, mats.ch, V(c.t), V(c.n), Y, at(c.o, c.n, 2 * e).addScaledVector(V(c.t), -2 * e).addScaledVector(Y, -cw / 2));
     ribbon(3 * e); paint(performance.now());
   }
@@ -130,7 +134,7 @@
     let c, d;
     if (k === 'corner' && lay.corners.length) { const o = lay.corners[0].o; c = [o[0] + 60, 0, Zs - 60]; d = [150, -300, -90].map(v => v * wide); }
     else if (k === 'joint' && lay.keys.length) { const o = lay.keys[Math.floor(lay.keys.length / 2)].o; c = [o[0], 0, o[2] - e]; d = [90, -230, -120].map(v => v * wide); }
-    else { const h = Math.max(lay.legDrop.l, lay.legDrop.r, 300); c = [W / 2, 0, Zs - h / 2]; const f = 2 * Math.tan(cam.fov * Math.PI / 360); d = [-W * .06, -Math.max((W + 160) / (f * cam.aspect), (h + 260) / f), -60]; }
+    else { const h = Math.max(lay.legDrop.l, lay.legDrop.r, 300, lay.troughs.length ? Zs - P.troughEndIn * B.IN : 0); c = [W / 2, 0, Zs - h / 2]; const f = 2 * Math.tan(cam.fov * Math.PI / 360); d = [-W * .06, -Math.max((W + 160) / (f * cam.aspect), (h + 260) / f), -60]; }
     ctl.target.set(...c); cam.position.set(c[0] + d[0], c[1] + d[1], c[2] + d[2]); ctl.update(); dirty = true;
   }
   let partMesh = null;
@@ -155,7 +159,7 @@
     const dimH = (x0, x1, z, up, t) => `<path d="M${X(x0)} ${Yy(z)}V${Yy(z) + up}M${X(x1)} ${Yy(z)}V${Yy(z) + up}M${X(x0)} ${Yy(z) + up}H${X(x1)}" stroke="var(--muted)" fill="none"/><text x="${(X(x0) + X(x1)) / 2}" y="${Yy(z) + up + (up > 0 ? 16 : -6)}" text-anchor="middle">${t}</text>`;
     const R = X(xo) + 24, dimV = (z0, z1b, n, t) => `<path d="M${X(w)} ${Yy(z0)}H${R + n}M${X(w)} ${Yy(z1b)}H${R + n}M${R + n} ${Yy(z0)}V${Yy(z1b)}" stroke="var(--muted)" stroke-width=".8" fill="none"/><text x="${R + n + 7}" y="${(Yy(z0) + Yy(z1b)) / 2 + 5}">${t}</text>`;
     const lab = (x, y, t, tx, tz) => `<path d="M${x + 4} ${y + 5}L${X(tx)} ${Yy(tz)}" stroke="var(--muted)" stroke-width=".8"/><text x="${x}" y="${y}" text-anchor="end">${t}</text>`;
-    $('section').innerHTML = `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Cross-section through the strip, channel and clip">
+    $('section').innerHTML = `<div><svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Cross-section through the strip, channel and clip">
       <rect x="0" y="${base}" width="${VW}" height="22" fill="var(--line)"/><text x="12" y="${base + 16}">Shelf or wall</text>
       ${poly([[-(w - .45), 0], [w - .45, 0], [w - .45, tb], [-(w - .45), tb]], 'var(--clip)', .75)}${arm(1)}${arm(-1)}
       ${poly([[-w, tb], [w, tb], [w, tb + ch], [i, tb + ch], [i, tb + p.floor], [-i, tb + p.floor], [-i, tb + ch], [-w, tb + ch]], 'var(--part)')}
@@ -164,6 +168,24 @@
       ${dimH(-w, w, 0, 34, `channel ${(2 * w).toFixed(1)}`)}
       ${dimV(0, tb, 0, `clip ${tb}`)}${dimV(tb, tb + p.floor, 0, `floor ${p.floor}`)}${dimV(tb + p.floor, tb + ch, 0, `lip ${p.lipH}`)}${dimV(0, top, 84, `stack ${top.toFixed(1)} mm (${(top / 25.4).toFixed(2)}")`)}
       ${lab(130, Yy(top) + 10, 'Strip', -p.stripW / 2 + 1, top - 1.5)}${lab(130, Yy(tb + ch) + 4, 'Clip hook', -(xi - .2), zt)}${lab(130, Yy(tb + 1) + 2, 'Channel', -w + 1, tb + 1)}
+    </svg>${lay.troughs.length ? troughSection() : ''}</div>`;
+  }
+
+  function troughSection() {
+    const p = P, k = 17, w = B.chW(p) / 2, tb = p.clipBase, x = B.troughX(p), inn = B.troughInner(p), f = tb + p.floor, H = tb + B.troughH(p), top = f + inn, VW = 880, VH = H * k + 130, cx = VW / 2 - 50, base = VH - 60;
+    const X = a => cx + a * k, Z = z => base - z * k, g = f + 1, lx = x - .15;
+    const poly = (r, fill) => `<polygon points="${r.concat(r.map(([a, b]) => [-a, b]).reverse()).map(([a, z]) => X(a).toFixed(1) + ',' + Z(z).toFixed(1)).join(' ')}" fill="${fill}" stroke="var(--ink)"/>`;
+    const xi = w + p.clipGap, xo = xi + p.armT, z1 = tb + B.chH(p) + .15, zt = z1 + p.hook, tp = zt + p.hook * 1.6;
+    const arm = s => `<polygon points="${[[xi, 0], [xo, 0], [xo, tp], [xi, tp], [xi - p.hook, zt], [xi, z1]].map(([a, z]) => X(s * a) + ',' + Z(z)).join(' ')}" fill="var(--clip)" fill-opacity=".75" stroke="var(--ink)"/>`;
+    const lab = (y, t, tx, tz) => `<path d="M134 ${y - 4}L${X(tx)} ${Z(tz)}" stroke="var(--muted)"/><text x="130" y="${y}" text-anchor="end">${t}</text>`;
+    return `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Cross-section through the wire trough and cap">
+      <rect x="0" y="${base}" width="${VW}" height="22" fill="var(--line)"/><text x="12" y="${base + 16}">Right wall</text>
+      ${poly([[w - .45, 0], [w - .45, tb]], 'var(--clip)')}${arm(1)}${arm(-1)}
+      ${poly([[w, tb], [w, tb + B.chH(p)], [x + B.TW, tb + B.chH(p)], [x + B.TW, top], [x, top], [x, g + .7], [x + .45, g + .1], [x + .45, g - .1], [x, g - .7], [x, f]], 'var(--part)')}
+      ${poly([[w - .4, H], [w, H - .4], [w, top], [lx, top], [lx, g + .5], [lx + .4, g], [lx - .15, f + .3], [lx - .8, f + .3], [lx - .8, top]], 'var(--raise)')}
+      <circle cx="${X(0)}" cy="${Z(f + p.wireD / 2)}" r="${p.wireD / 2 * k}" fill="var(--key)" stroke="var(--ink)"/>
+      ${lab(Z(H) + 14, 'Cap', -w + 1, H - .6)}${lab(Z(f + 1), 'Trough', -w + .6, f + .6)}
+      <text x="${X(xo) + 24}" y="${Z(f + inn / 2)}">room for wire ${B.wireW(p).toFixed(1)} x ${inn.toFixed(1)} mm</text><text x="${X(xo) + 24}" y="${Z(H) + 10}">stack ${H.toFixed(1)} mm</text>
     </svg>`;
   }
 
@@ -175,7 +197,7 @@
   function labels() {
     $('cctV').textContent = P.cct + ' K'; $('briV').textContent = P.bri + '%';
     $('cct').disabled = P.fx !== 'white'; $('color').disabled = P.fx === 'white' || P.fx === 'rainbow';
-    $('legLIn').disabled = P.autoLegs || !P.left; $('legRIn').disabled = P.autoLegs || !P.right; $('cleatHIn').disabled = !P.cleatTIn;
+    $('legLIn').disabled = P.autoLegs || !P.left; $('legRIn').disabled = P.autoLegs || !P.right; $('cleatHIn').disabled = !P.cleatTIn; $('trough').disabled = !P.right; $('troughEndIn').disabled = $('wireD').disabled = !P.trough || !P.right;
   }
   const dl = rows => rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
   function rebuild() {
@@ -184,6 +206,7 @@
     const rows = [['Strip used', `${inch(lay.need)} of ${inch(P.stripL)}`]];
     if (lay.cutAt !== null) rows.push(['Cut the strip at', lay.cutAt > 0 ? `${lay.cutAt} mm (${inch(lay.cutAt)})` : 'too short to cut']);
     if (P.left) rows.push(['Left leg ends', `${inch(lay.Zs - lay.legDrop.l)} off floor`]); if (P.right) rows.push(['Right leg ends', `${inch(lay.Zs - lay.legDrop.r)} off floor`]);
+    if (lay.troughs.length) rows.push(['Wire trough ends', `${P.troughEndIn.toFixed(1)}" off floor`]);
     rows.push(['Stack off surface', `${B.stackH(P).toFixed(1)} mm (${(B.stackH(P) / 25.4).toFixed(2)}")`]);
     $('fig').innerHTML = dl(rows);
     $('warn').innerHTML = [...new Set(lay.warn)].map(w => `<p class="warn">${w}</p>`).join('');
@@ -217,6 +240,7 @@
     const o = ['LIGHT BAR CUT LIST', '', `Wall to wall ${P.wallIn}", shelf underside ${P.shelfIn}"`, `Strip ${P.stripW} x ${P.stripT} mm, ${lay.need.toFixed(0)} mm used of ${P.stripL}`];
     if (lay.cutAt) o.push(`Cut the strip at ${lay.cutAt} mm (marks every ${P.cutPitch} mm)`);
     if (P.left) o.push(`Left leg ends ${inch(lay.Zs - lay.legDrop.l)} off the floor`); if (P.right) o.push(`Right leg ends ${inch(lay.Zs - lay.legDrop.r)} off the floor`);
+    if (lay.troughs.length) o.push(`Wire trough ends ${P.troughEndIn}" off the floor`);
     o.push('', 'PRINT', ...list.map(b => `${String(b.qty).padStart(3)} x ${b.name} (${b.note})`), '', `Screws: ${lay.clips.length} x #6 flat head. Check length against shelf thickness.`,
       '', 'CLIP CENTERS', ...lay.clips.map(c => c.run === 'Shelf' ? `Shelf: ${inch(c.o[0])} from left wall` : `${c.run}: ${inch(lay.Zs - c.o[2])} below shelf${c.S ? ', on spacer' : ''}`));
     if (lay.warn.length) o.push('', 'WARNINGS', ...lay.warn);
@@ -236,7 +260,7 @@
   const guard = f => async (...a) => { if (!M) return say('Geometry engine is still loading.'); clearTimeout(timer); rebuild(); try { await f(...a); } catch (e) { if (!e || e.code !== 'declined') say('Save failed: ' + (e && (e.message || e.code) || e)); } };
   const bundle = items => items.flatMap(b => { const m = getPart(b.kind, b.arg).mesh, n = `${b.qty}x_${b.file}`; return [{ name: `3mf/${n}.3mf`, data: G.to3MF(m, b.file) }, { name: `stl/${n}.stl`, data: G.toSTL(m, b.file) }]; });
   $('all').onclick = guard(() => saveFile('light-bar.zip', G.zipStore([...bundle(list), { name: 'cut-list.txt', data: new TextEncoder().encode(cutList()) }]), 'application/zip'));
-  $('kit').onclick = guard(() => saveFile('light-bar-fit-test.zip', G.zipStore(bundle([{ kind: 'straight', arg: { L: 100 }, qty: 2, file: 'straight-100mm' }, { kind: 'corner', arg: {}, qty: 1, file: 'inside-corner' }, { kind: 'key', arg: {}, qty: 1, file: 'splice-key' }, { kind: 'clip', arg: {}, qty: 1, file: 'mount-clip' }])), 'application/zip'));
+  $('kit').onclick = guard(() => saveFile('light-bar-fit-test.zip', G.zipStore(bundle([{ kind: 'straight', arg: { L: 100 }, qty: 2, file: 'straight-100mm' }, { kind: 'corner', arg: {}, qty: 1, file: 'inside-corner' }, { kind: 'key', arg: {}, qty: 1, file: 'splice-key' }, { kind: 'clip', arg: {}, qty: 1, file: 'mount-clip' }, ...(P.trough && P.right ? [{ kind: 'trough', arg: { L: 100 }, qty: 1, file: 'wire-trough-100mm' }, { kind: 'cap', arg: { L: 100 }, qty: 1, file: 'trough-cap-100mm' }] : [])])), 'application/zip'));
   const one = guard(i => { const b = list[i]; return saveFile(`${b.qty}x_${b.file}.stl`, G.toSTL(getPart(b.kind, b.arg).mesh, b.file), 'model/stl'); });
   document.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;

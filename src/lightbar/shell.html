@@ -23,7 +23,7 @@ body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.4 "Figtree"
 .stage { position:relative; overflow:hidden; background:#14181D; min-height:0; }
 .stage canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
 #section { position:absolute; inset:0; background:var(--panel); overflow:auto; display:grid; place-items:center; padding:12px; }
-#section svg { width:100%; max-width:900px; height:auto; }
+#section > div { width:100%; max-width:900px; } #section svg { display:block; width:100%; max-width:900px; height:auto; }
 #section text { fill:var(--ink); font:600 13px "Figtree","Segoe UI",system-ui,sans-serif; }
 .over { position:absolute; left:12px; right:12px; bottom:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 .over .seg button { flex:0 0 auto; } .over label { display:flex; gap:8px; align-items:center; background:rgba(20,24,29,.8); color:#F2F5F8; border:1px solid #3B4653; border-radius:8px; padding:7px 12px; font-size:13px; }
@@ -90,6 +90,11 @@ details .g2 { margin-top:10px; }
           <label class="f">Shelf cleat height, in<input type="number" id="cleatHIn" step="0.25" min="0"></label>
         </div>
         <p class="note">Cleats are the strips on the side walls that hold the shelf up. Leave thickness at 0 if the corner is clean.</p>
+        <label class="ck"><input type="checkbox" id="trough"> Wire trough below the right leg</label>
+        <div class="g2">
+          <label class="f">Trough ends, in off floor<input type="number" id="troughEndIn" step="0.25" min="0"></label>
+          <label class="f">Wire thickness, mm<input type="number" id="wireD" step="0.1" min="1" max="15"></label>
+        </div>
         <dl class="fig" id="fig"></dl>
         <div id="warn"></div>
       </section>

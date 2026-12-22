@@ -11,7 +11,7 @@ const vol = (a, b) => a.intersect(b).volume();
 
 for (const [tag, over] of [['default', {}], ['thin strip', { stripW: 10, stripT: 3, bendR: 25, lipH: 1.5 }], ['wide strip', { stripW: 16, stripT: 8, bendR: 60 }]]) {
   const p = { ...G.DEFAULTS, ...over };
-  for (const [k, a] of [['straight', { L: 239.6 }], ['straight', { L: 60 }], ['corner'], ['key'], ['clip'], ['spacer', { T: 19 }]]) {
+  for (const [k, a] of [['straight', { L: 239.6 }], ['straight', { L: 60 }], ['corner'], ['key'], ['clip'], ['spacer', { T: 19 }], ['trough', { L: 180 }], ['cap', { L: 180 }]]) {
     const r = G.part(M, p, k, a), bb = r.box;
     ok(r.ok && r.pieces === 1 && r.volume > 0 && near(bb.min[2], 0, 1e-3), `${tag}: ${k} ${a ? JSON.stringify(a) : ''} one solid on the bed, ${(r.volume / 1000).toFixed(1)} cc, ${[0, 1, 2].map(i => (bb.max[i] - bb.min[i]).toFixed(1)).join(' x ')}`);
   }
@@ -26,6 +26,16 @@ for (const [tag, over] of [['default', {}], ['thin strip', { stripW: 10, stripT:
   const other = ch.translate([0, -L - p.jointGap, 0]);
   ok(vol(key, ch) < 1e-3 && vol(key, other) < 1e-3 && vol(key, strip) < 1e-3, `${tag}: key drops into both channels, stays under the strip`);
   ok(G.keyPlate(p) < tb, `${tag}: key is thinner than the clip gap`);
+  // wire trough: shares the clip and key; cap flipped into place
+  const tr = G.BUILD.trough(M, K, p, { L }), H = G.troughH(p);
+  const seat = dz => G.BUILD.cap(M, K, p, { L }).transform([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, H + dz, 1]);
+  ok(vol(tr, clip) < 1e-3 && vol(seat(0), clip) < 1e-3, `${tag}: clip clears the trough and seated cap`);
+  ok(vol(tr.translate([0, 0, 1]), clip) > 0.1, `${tag}: hooks catch the trough`);
+  ok(vol(tr, key) < 1e-3, `${tag}: key fits the trough`);
+  ok(vol(seat(0), tr) < 1e-3 && vol(seat(0.6), tr) > 0.1, `${tag}: cap seats free and its bumps catch at 0.6 mm lift`);
+  const wd = Math.min(p.wireD, G.wireW(p)), wire = M.Manifold.cylinder(L, wd / 2, wd / 2, 48).rotate([-90, 0, 0]).translate([0, 0, p.floor + wd / 2]);
+  ok(vol(wire, tr) + vol(wire, seat(0)) < 0.05, `${tag}: ${wd} mm wire fits, ${G.wireW(p).toFixed(1)} x ${G.troughInner(p).toFixed(1)} clear, stack ${(H + tb).toFixed(1)}`);
+  ok(G.capStrain(p) < 0.016, `${tag}: cap leg strain ${(G.capStrain(p) * 100).toFixed(2)} %`);
   // corner: key into its entry tangent; strip band through the bend
   const c = G.BUILD.corner(M, K, p), W = G.chW(p);
   // channel (x,y,z) -> corner frame (y, z, x+W/2)
@@ -40,12 +50,13 @@ for (const [tag, over] of [['default', {}], ['thin strip', { stripW: 10, stripT:
 }
 
 const sum = (p, l) => l.pcs.reduce((a, q) => a + q.L + p.jointGap, 0) + l.corners.length * G.cornerStrip(p);
-for (const [tag, over] of [['closet', {}], ['cleat', { cleatTIn: 0.75 }], ['L', { right: false }], ['shelf only', { left: false, right: false }], ['manual', { autoLegs: false, legLIn: 20, legRIn: 12 }]]) {
+for (const [tag, over] of [['closet', {}], ['cleat', { cleatTIn: 0.75 }], ['L', { right: false }], ['shelf only', { left: false, right: false }], ['no trough', { trough: false }], ['long trough', { troughEndIn: 12 }], ['manual', { autoLegs: false, legLIn: 20, legRIn: 12 }]]) {
   const p = { ...G.DEFAULTS, ...over }, l = G.layout(p);
   ok(near(sum(p, l), l.need), `${tag}: pieces add up to the strip path (${l.need.toFixed(1)} mm)`);
-  const joints = l.pcs.length + l.corners.length - 1;
+  const joints = l.pcs.length + l.troughs.length + l.corners.length - 1;
   ok(l.keys.length === joints, `${tag}: ${joints} joints, ${l.keys.length} keys`);
   ok(l.pcs.every(q => q.L <= p.maxLen), `${tag}: every piece fits the bed`);
+  if (l.troughs.length) ok(near(l.troughs.at(-1).o[2] - l.troughs.at(-1).L - p.jointGap / 2, p.troughEndIn * 25.4, .01), `${tag}: trough ends at ${p.troughEndIn} in`);
   console.log('     ', G.bom(p, l).map(b => `${b.qty}x ${b.name}`).join(', '), '| drop', (l.legDrop.l / 25.4).toFixed(1), (l.legDrop.r / 25.4).toFixed(1), '| cut', l.cutAt, l.warn.join(' / '));
 }
 const l = G.layout(G.DEFAULTS), p = G.DEFAULTS;
