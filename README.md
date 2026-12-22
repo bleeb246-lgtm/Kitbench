@@ -19,7 +19,7 @@ Live: https://bleeb246-lgtm.github.io/kitbench/
 - Silhouette height ≈ half the tool's thickness lying on its side.
 
 ## Light bar simulator
-`lightbar/` is a second page on the same geometry kernel: a snap-in channel for adhesive LED strip, with push-out holes behind the strip. Enter wall, shelf and leg lengths, preview the lit run, and export straights, inside corners, a capped wire trough, splice keys, clips and a cut list. Strip width, thickness and bend radius are inputs. Source is in `src/lightbar/`; `node tests/lightbar.mjs` checks fits and interference.
+`lightbar/` is a second page on the same geometry kernel: a snap-in channel for adhesive LED strip, with push-out holes behind the strip. Enter wall, shelf and leg lengths, preview the lit run, and export straights, inside corners, a covered wire trough, a controller cradle, splice keys, clips and a cut list. Strip width, thickness and bend radius are inputs. Source is in `src/lightbar/`; `node tests/lightbar.mjs` checks fits and interference.
 
 ## Credits
 Geometry by [Manifold](https://github.com/elalish/manifold) (Apache-2.0), embedded. 3D preview by three.js (MIT), loaded from CDN.

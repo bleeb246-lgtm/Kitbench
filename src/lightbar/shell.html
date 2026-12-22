@@ -68,7 +68,7 @@ details .g2 { margin-top:10px; }
     <div class="stage" id="stage">
       <div id="section" hidden></div>
       <div class="over" id="over">
-        <div class="seg" id="views"><button data-view="all">Whole run</button><button data-view="corner">Corner</button><button data-view="joint">Joint</button></div>
+        <div class="seg" id="views"><button data-view="all">Whole run</button><button data-view="corner">Corner</button><button data-view="joint">Joint</button><button data-view="wire">Wire end</button></div>
         <label>Explode <input type="range" id="explode" min="0" max="40" step="1" value="0"></label>
         <label><input type="checkbox" id="lit" checked> Strip on</label>
       </div>
@@ -89,10 +89,11 @@ details .g2 { margin-top:10px; }
           <label class="f">Shelf cleat thickness, in<input type="number" id="cleatTIn" step="0.125" min="0" max="3"></label>
           <label class="f">Shelf cleat height, in<input type="number" id="cleatHIn" step="0.25" min="0"></label>
         </div>
-        <p class="note">Cleats are the strips on the side walls that hold the shelf up. Leave thickness at 0 if the corner is clean.</p>
+        <p class="note">Cleats are the strips on the side walls that hold the shelf up. Set thickness to 0 if the corner is clean.</p>
         <label class="ck"><input type="checkbox" id="trough"> Wire trough below the right leg</label>
+        <label class="ck"><input type="checkbox" id="box"> Controller cradle at the end of the wire run</label>
         <div class="g2">
-          <label class="f">Trough ends, in off floor<input type="number" id="troughEndIn" step="0.25" min="0"></label>
+          <label class="f">Wire run ends, in off floor<input type="number" id="troughEndIn" step="0.25" min="0"></label>
           <label class="f">Wire thickness, mm<input type="number" id="wireD" step="0.1" min="1" max="15"></label>
         </div>
         <dl class="fig" id="fig"></dl>
@@ -107,7 +108,20 @@ details .g2 { margin-top:10px; }
           <label class="f">Cut mark spacing, mm<input type="number" id="cutPitch" step="0.5" min="5"></label>
           <label class="f">Bend radius at strip back, mm<input type="number" id="bendR" step="1" min="12" max="110"></label>
         </div>
-        <p class="note">Width, thickness and cut spacing start at second-hand published figures; bend radius is a guess. Put your caliper numbers in before printing the full set.</p>
+        <p class="note">Width and thickness are measured. Length and cut spacing are published figures, and bend radius is a guess.</p>
+      </section>
+      <section class="s">
+        <h2>End cap and controller</h2>
+        <div class="g2">
+          <label class="f">End cap width, mm<input type="number" id="ecW" step="0.1" min="6" max="35"></label>
+          <label class="f">End cap thickness, mm<input type="number" id="ecT" step="0.1" min="1" max="20"></label>
+          <label class="f">End cap length, mm<input type="number" id="ecL" step="0.5" min="3" max="28"></label>
+          <label class="f">End cap edge radius, mm<input type="number" id="capR" step="0.25" min="0.5" max="6"></label>
+          <label class="f">Controller width, mm<input type="number" id="boxW" step="0.1" min="24" max="80"></label>
+          <label class="f">Controller length, mm<input type="number" id="boxL" step="0.1" min="70" max="200"></label>
+          <label class="f">Controller thickness, mm<input type="number" id="boxT" step="0.1" min="5" max="40"></label>
+        </div>
+        <p class="note">Still estimated from photos: end cap length and radius, and controller thickness. The cradle hooks depend on that thickness.</p>
       </section>
       <section class="s">
         <h2>Light</h2>
