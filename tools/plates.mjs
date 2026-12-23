@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 for (const f of ['src/geom.js', 'src/lightbar/geom.js']) (0, eval)(readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
 const M = await Module(); M.setup();
 const G = globalThis.LightBar, T = globalThis.TrayGeom, K = o => o, p = G.DEFAULTS, out = process.argv[2] || 'plates';
-const BED = 256, EDGE = 5, GAP = 6, NOGO = [18, 28];     // NOGO: the P1S front-left cutter/wipe corner
+const BED = 256, EDGE = 4, GAP = 4, NOGO = [18, 28];     // NOGO: the P1S front-left cutter/wipe corner
 const bom = G.bom(p, G.layout(p)), item = (kind, f = () => true) => bom.find(b => b.kind === kind && f(b));
 const end = item('straight', b => b.arg.ends), leg = item('straight', b => !b.arg.ends && b.note.includes('wall')), shelf = item('straight', b => b.note === 'Shelf');
 const [corner, elbow, cover, cradle, key, clip] = ['corner', 'elbow', 'elbowCap', 'cradle', 'key', 'clip'].map(k => item(k));
@@ -17,23 +17,20 @@ const plate = name => { const q = { name, parts: [] }; plates.push(q); return q;
 const box = (q, b, x, y, r = 0) => { const s = solid(b).rotate([0, 0, r]), m = s.boundingBox().min; q.parts.push({ b, r, d: [x - m[0], y - m[1]] }); };
 const ref = (q, b, c, x, y, r) => { const a = r * Math.PI / 180; q.parts.push({ b, r, d: [x - c[0] * Math.cos(a) + c[1] * Math.sin(a), y - c[0] * Math.sin(a) - c[1] * Math.cos(a)] }); };
 
-// Test plate: one extra corner to prove the bends and the fit over the cleat.
-const t0 = plate('0 - TEST corner'); t0.extra = true; box(t0, corner, 60, 26);
-const s = plate('1 - straights'), row = [...Array(shelf.qty).fill(shelf), ...Array(leg.qty - 1).fill(leg), ...Array(end.qty - 1).fill(end)];
-const w = G.chW(p), pitch = (BED - EDGE - 19 - w) / (row.length - 1);
-row.forEach((b, i) => box(s, b, 19 + i * pitch, (BED - b.arg.L) / 2));
-const e = plate('2 - wire elbow, cover, legs'), X = 236, Y = 238;
-ref(e, elbow, [0, elbow.arg.a], X, Y, 0); ref(e, cover, [0, cover.arg.a], X - 24, Y - 24, -90);
-box(e, end, 110, 14); box(e, leg, 140, 14);
-const a = plate('3 - corners, cradle');
-box(a, corner, 42, 24); box(a, corner, 29, 37); box(a, cradle, 60, 90);
-box(a, key, 200, 30); box(a, key, 221, 30); box(a, clip, 200, 135); box(a, clip, 200, 185);
-const h = plate('4 - keys and clips');
-for (let i = 0; i < key.qty - 2; i++) box(h, key, 24 + i * 19, 150);
-for (let i = 0; i < clip.qty - 2; i++) box(h, clip, 24 + (i % 6) * 34, 40 + Math.floor(i / 6) * 50);
+// Corners go first and alone: they prove the bend and are the only parts that want a brim.
+const c = plate('1 - corners and cradle (brim)');
+box(c, corner, 62, 24); box(c, corner, 49, 37); box(c, cradle, 80, 95);
+const s = plate('2 - all straights, 4 keys'), w = G.chW(p), pitch = (BED - 10 - w) / (shelf.qty + leg.qty + end.qty - 1);
+for (let i = 0; i < shelf.qty; i++) box(s, shelf, 5 + i * pitch, NOGO[1] + .2);
+[...Array(leg.qty).fill(leg), ...Array(end.qty).fill(end)].forEach((b, i) => box(s, b, 5 + (shelf.qty + i) * pitch, 5));
+for (let i = 0; i < 4; i++) box(s, key, 5 + shelf.qty * pitch + 16, 186 + i * 17.2, 90);
+const e = plate('3 - wire elbow, cover, keys, clips'), X = 242, Y = 242;
+ref(e, elbow, [0, elbow.arg.a], X, Y, 0); ref(e, cover, [0, cover.arg.a], X - 23, Y - 23, -90);
+for (let i = 0; i < key.qty - 4; i++) box(e, key, 20 + i * 18, 10);
+for (let i = 0; i < clip.qty; i++) box(e, clip, 20 + (i % 7) * 26, 106 + Math.floor(i / 7) * 47);
 
 let bad = 0; const fail = m => { console.log('FAIL ' + m); bad++; };
-for (const b of bom) { const n = plates.filter(q => !q.extra).flatMap(q => q.parts).filter(q => q.b === b).length; if (n !== b.qty) fail(`${b.name}: ${n} placed, ${b.qty} needed`); }
+for (const b of bom) { const n = plates.flatMap(q => q.parts).filter(q => q.b === b).length; if (n !== b.qty) fail(`${b.name}: ${n} placed, ${b.qty} needed`); }
 mkdirSync(out, { recursive: true });
 const enc = new TextEncoder(), svg = [];
 for (const q of plates) {
@@ -62,5 +59,5 @@ for (const q of plates) {
   svg.push(`<g transform="translate(${(svg.length % 3) * 286 + 15} ${Math.floor(svg.length / 3) * 300 + 25})"><text y="-7" font-size="12" font-family="sans-serif">Plate ${q.name}</text><rect width="256" height="256" fill="#2b323a"/><rect y="228" width="18" height="28" fill="#5a3a3a"/><g fill="#f4f4f1">${paths}</g></g>`);
   console.log(`Plate ${q.name}: ${q.parts.length} parts, closest ${near.toFixed(1)} mm, ${(put.reduce((n, m) => n + m.volume(), 0) / 1000 * 1.24).toFixed(0)} g solid`);
 }
-writeFileSync(`${out}/plates.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 858 605" width="1716" height="1210"><rect width="858" height="605" fill="#fff"/>${svg.join('')}</svg>`);
+writeFileSync(`${out}/plates.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 858 300" width="1716" height="600"><rect width="858" height="300" fill="#fff"/>${svg.join('')}</svg>`);
 process.exit(bad ? 1 : 0);
