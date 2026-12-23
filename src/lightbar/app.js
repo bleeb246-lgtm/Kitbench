@@ -1,16 +1,16 @@
 (function () {
   'use strict';
-  const G = window.TrayGeom, B = window.LightBar, $ = id => document.getElementById(id), KEY = 'lightbar-v1', REV = 2;
+  const G = window.TrayGeom, B = window.LightBar, $ = id => document.getElementById(id), KEY = 'lightbar-v1', REV = 3;
   const VIEW = { benchIn: 32, fx: 'white', color: '#ff5a1f', cct: 4000, bri: 80 };
-  const NUM = ['wallIn', 'shelfIn', 'legLIn', 'legRIn', 'cleatTIn', 'cleatHIn', 'stripW', 'stripT', 'stripL', 'cutPitch', 'bendR', 'clr', 'lipH', 'floor', 'holeD', 'holePitch', 'maxLen', 'pegClr', 'clipGap', 'clipsPer', 'troughEndIn', 'wireD', 'ecW', 'ecT', 'ecL', 'capR', 'boxW', 'boxL', 'boxT', 'cct', 'bri'];
+  const NUM = ['wallIn', 'shelfIn', 'legLIn', 'legRIn', 'cleatTIn', 'cleatHIn', 'stripW', 'stripT', 'stripL', 'cutPitch', 'bendR', 'clr', 'lipH', 'floor', 'holeD', 'holePitch', 'maxLen', 'pegClr', 'clipGap', 'clipsPer', 'wireZIn', 'wireRunIn', 'wireD', 'ecW', 'ecT', 'ecL', 'capR', 'boxW', 'boxL', 'boxT', 'cct', 'bri'];
   const BOOL = ['left', 'right', 'autoLegs', 'trough', 'box'], TXT = ['fx', 'color'];
   const fresh = () => ({ ...B.DEFAULTS, ...VIEW });
   let P = fresh(), M = null, lay = null, list = [], tab = 'run', sel = 0;
   const cache = new Map();
 
   // Saved values that are just the old placeholder defaults give way to the measured ones.
-  const OLD = { stripW: 12.6, stripT: 6.8, cleatTIn: 0, cleatHIn: 3.5, wireD: 5 };
-  const merge = o => { if (o) for (const k of [...NUM, ...BOOL, ...TXT]) if (typeof o[k] === typeof P[k] && !(o.rev !== REV && OLD[k] === o[k])) P[k] = o[k]; };
+  const OLD = v => v === REV ? {} : v === 2 ? { boxT: 13 } : { stripW: 12.6, stripT: 6.8, cleatTIn: 0, cleatHIn: 3.5, wireD: 5, boxT: 13 };
+  const merge = o => { if (o) for (const k of [...NUM, ...BOOL, ...TXT]) if (typeof o[k] === typeof P[k] && OLD(o.rev)[k] !== o[k]) P[k] = o[k]; };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...P, rev: REV })); } catch (e) { /* private mode */ } };
   const inch = mm => (mm / 25.4).toFixed(1) + '"';
 
@@ -56,25 +56,26 @@
   const DEPTH = 292, setback = 40;                   // 11-1/2" shelf; run sits 40 mm back from its front edge
   const slab = (x0, y0, z0, x1, y1, z1, mat) => { const m = new T.Mesh(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); room.add(m); };
 
+  const wired = () => lay.elbowAt || lay.cradleAt;
   function buildRun() {
     clear(room); clear(parts); clear(glow); ribs = [];
-    const W = lay.W, Zs = lay.Zs, y0 = -setback, y1 = DEPTH - setback, bz = P.benchIn * B.IN, low = Math.min(bz - 60, Zs - Math.max(lay.legDrop.l, lay.legDrop.r) - 60, Zs - 200, lay.troughs.length || lay.cradleAt ? P.troughEndIn * B.IN - 60 : Zs);
-    slab(-12, y0 - 330, low, 0, y1, Zs + 260, mats.wall); slab(W, y0 - 330, low, W + 12, y1, Zs + 260, mats.wall); slab(-12, y1, low, W + 12, y1 + 12, Zs + 260, mats.wall);
+    const W = lay.W, Zs = lay.Zs, y0 = -setback, y1 = DEPTH - setback, bz = P.benchIn * B.IN, low = Math.min(bz - 60, Zs - Math.max(lay.legDrop.l, lay.legDrop.r) - 60, Zs - 200, wired() ? P.wireZIn * B.IN - 60 : Zs), yf = Math.min(y0 - 330, lay.cradleAt ? lay.cradleAt.o[1] - 120 : 0);
+    slab(-12, yf, low, 0, y1, Zs + 260, mats.wall); slab(W, yf, low, W + 12, y1, Zs + 260, mats.wall); slab(-12, y1, low, W + 12, y1 + 12, Zs + 260, mats.wall);
     slab(0, y0, Zs, W, y1, Zs + 19, mats.wood);
     if (bz < Zs - 250) slab(12, y1 - 610, bz - 89, W - 12, y1, bz, mats.bench);
     if (lay.T > 0) { const h = P.cleatHIn * B.IN; slab(0, y0, Zs - h, lay.T, y1, Zs, mats.wood); slab(W - lay.T, y0, Zs - h, W, y1, Zs, mats.wood); }
-    const e = +$('explode').value, tb = P.clipBase, Y = new T.Vector3(0, 1, 0), cw = B.chW(P);
+    const e = +$('explode').value, tb = P.clipBase, cw = B.chW(P);
     const at = (o, n, d) => V(o).addScaledVector(V(n), d);
-    for (const c of lay.clips) { put('clip', {}, mats.clip, Y, V(c.t), V(c.n), at(c.o, c.n, -tb)); if (c.S) put('spacer', { T: c.S }, mats.clip, Y, V(c.t), V(c.n), at(c.o, c.n, -tb - c.S)); }
-    for (const k of lay.keys) put('key', {}, mats.key, Y, V(k.t), V(k.n), at(k.o, k.n, -B.keyPlate(P) + e));
-    for (const s of lay.pcs) put('straight', { L: s.L, ends: s.ends }, mats.ch, s.flip ? Y.clone().negate() : Y, V(s.t), V(s.n), at(s.o, s.n, 2 * e));
-    for (const c of lay.endCaps) put('endCap', {}, mats.white, c.flip ? Y.clone().negate() : Y, V(c.t), V(c.n), at(c.o, c.n, P.floor - (P.ecT - P.stripT) / 2 + 3 * e).addScaledVector(V(c.t), -P.ecL));
-    if (lay.cradleAt) { const c = lay.cradleAt; put('cradle', {}, mats.ch, Y, V(c.t), V(c.n), at(c.o, c.n, 0)); put('ctrlBox', {}, mats.white, Y, V(c.t), V(c.n), at(c.o, c.n, P.floor + 2 * e)); }
-    for (const s of lay.troughs) {
-      put('trough', { L: s.L }, mats.ch, Y, V(s.t), V(s.n), at(s.o, s.n, 2 * e));
-      put('cap', { L: s.L }, mats.ch, Y.clone().negate(), V(s.t), V(s.n).negate(), at(s.o, s.n, B.troughH(P) + 3 * e));
-    }
-    for (const c of lay.corners) put('corner', {}, mats.ch, V(c.t), V(c.n), Y, at(c.o, c.n, 2 * e).addScaledVector(V(c.t), -2 * e).addScaledVector(Y, -cw / 2));
+    const set = (kind, arg, mat, q, d) => put(kind, arg, mat, V(q.t).cross(V(q.n)), V(q.t), V(q.n), at(q.o, q.n, d));   // local X = t × n
+    const lid = (kind, arg, q) => put(kind, arg, mats.ch, V(q.n).cross(V(q.t)), V(q.t), V(q.n).negate(), at(q.o, q.n, B.troughH(P) + 3 * e));
+    for (const c of lay.clips) set('clip', {}, mats.clip, c, -tb);
+    for (const k of lay.keys) set('key', {}, mats.key, k, -B.keyPlate(P) + e);
+    for (const s of lay.pcs) set('straight', { L: s.L, ends: s.ends }, mats.ch, s, 2 * e);
+    for (const c of lay.endCaps) set('endCap', {}, mats.white, { ...c, o: V(c.o).addScaledVector(V(c.t), -P.ecL).toArray() }, P.floor - (P.ecT - P.stripT) / 2 + 3 * e);
+    if (lay.cradleAt) { set('cradle', {}, mats.ch, lay.cradleAt, 0); set('ctrlBox', {}, mats.white, lay.cradleAt, P.floor + 2 * e); }
+    for (const s of lay.troughs) { set('trough', { L: s.L }, mats.ch, s, 2 * e); lid('cap', { L: s.L }, s); }
+    if (lay.elbowAt) { const q = lay.elbowAt; set('elbow', q.arg, mats.ch, q, 2 * e); lid('elbowCap', q.arg, q); }
+    for (const c of lay.corners) { const z = V(c.t).cross(V(c.n)); put('corner', {}, mats.ch, V(c.t), V(c.n), z, at(c.o, c.n, 2 * e).addScaledVector(V(c.t), -2 * e).addScaledVector(z, -cw / 2)); }
     ribbon(3 * e); paint(performance.now());
   }
 
@@ -86,11 +87,12 @@
       const add = (a, b, nx, ny, s) => st.push({ p: o.clone().addScaledVector(t, a).addScaledVector(n, b), n: t.clone().multiplyScalar(nx).addScaledVector(n, ny), s });
       if (g.kind === 'line') { const c = Math.max(1, Math.ceil(g.L / 12)); for (let i = 0; i <= c; i++) add(g.L * i / c, 0, 0, 1, s0 + g.L * i / c); s0 += g.L; }
       else {
-        const R = P.bendR + P.floor, q = Math.PI / 2 * P.bendR;
-        for (let i = 0; i <= 5; i++) add(B.TAN * i / 5, 0, 0, 1, s0 + B.TAN * i / 5);
-        for (let i = 1; i <= 16; i++) { const a = Math.PI / 2 * i / 16; add(B.TAN + R * Math.sin(a), R - R * Math.cos(a), -Math.sin(a), Math.cos(a), s0 + B.TAN + q * i / 16); }
-        for (let i = 1; i <= 5; i++) add(B.TAN + R, R + B.TAN * i / 5, -1, 0, s0 + B.TAN + q + B.TAN * i / 5);
-        s0 += B.cornerStrip(P);
+        const path = B.cornerPath(P), S = path[path.length - 1].s;
+        path.forEach((q, i) => {
+          const b = path[i - 1], n = b ? Math.max(1, Math.ceil((q.s - b.s) / 12)) : 1, f = j => k => b ? b[k] + (q[k] - b[k]) * j / n : q[k];
+          for (let j = 1; j <= n; j++) { const v = f(j); add(v('x'), v('y'), v('nx'), v('ny'), s0 + (g.rev ? S - v('s') : v('s'))); }
+        });
+        s0 += S;
       }
       const shift = g.kind === 'line' ? n.clone().multiplyScalar(off) : n.clone().sub(t).multiplyScalar(off);
       const pos = [], idx = [], w = P.stripW / 2;
@@ -136,10 +138,10 @@
     whole = k === 'all';
     const W = lay.W, Zs = lay.Zs, e = +$('explode').value, wide = Math.max(1, 1.25 / cam.aspect);
     let c, d;
-    if (k === 'corner' && lay.corners.length) { const o = lay.corners[0].o; c = [o[0] + 60, 0, Zs - 60]; d = [150, -300, -90].map(v => v * wide); }
+    if (k === 'corner' && lay.corners.length) { const o = lay.corners[0].o; c = [o[0] - 50, 0, Zs - 85]; d = [170, -370, -60].map(v => v * wide); }
     else if (k === 'joint' && lay.keys.length) { const o = lay.keys[Math.floor(lay.keys.length / 2)].o; c = [o[0], 0, o[2] - e]; d = [90, -230, -120].map(v => v * wide); }
-    else if (k === 'wire' && P.right) { const z = lay.cradleAt ? lay.cradleAt.o[2] + 60 : Zs - lay.legDrop.r; c = [W - 10, 0, z]; d = [-230, -270, 50].map(v => v * wide); }
-    else { const h = Math.max(lay.legDrop.l, lay.legDrop.r, 300, lay.troughs.length || lay.cradleAt ? Zs - P.troughEndIn * B.IN : 0); c = [W / 2, 0, Zs - h / 2]; const f = 2 * Math.tan(cam.fov * Math.PI / 360); d = [-W * .06, -Math.max((W + 160) / (f * cam.aspect), (h + 260) / f), -60]; }
+    else if (k === 'wire' && P.right) { const z = lay.cradleAt ? lay.cradleAt.o[2] + 45 : Zs - lay.legDrop.r; c = [W - 10, lay.cradleAt ? lay.cradleAt.o[1] / 2 : 0, z]; d = [-430, -200, 70].map(v => v * wide); }
+    else { const h = Math.max(lay.legDrop.l, lay.legDrop.r, 300, wired() ? Zs - P.wireZIn * B.IN : 0); c = [W / 2, 0, Zs - h / 2]; const f = 2 * Math.tan(cam.fov * Math.PI / 360); d = [-W * .06, -Math.max((W + 160) / (f * cam.aspect), (h + 260) / f), -60]; }
     ctl.target.set(...c); cam.position.set(c[0] + d[0], c[1] + d[1], c[2] + d[2]); ctl.update(); dirty = true;
   }
   let partMesh = null;
@@ -147,7 +149,7 @@
     const it = list[Math.min(sel, list.length - 1)]; if (!it || !M) return;
     clear(partScene.userData.g || (partScene.userData.g = partScene.add(new T.Group()).children.slice(-1)[0]));
     const g = partScene.userData.g, r = getPart(it.kind, it.arg);
-    partMesh = new T.Mesh(geo(r), it.kind === 'key' ? mats.key : it.kind === 'clip' || it.kind === 'spacer' ? mats.clip : mats.ch); partMesh.userData.shared = true; g.add(partMesh);
+    partMesh = new T.Mesh(geo(r), it.kind === 'key' ? mats.key : it.kind === 'clip' ? mats.clip : mats.ch); partMesh.userData.shared = true; g.add(partMesh);
     const b = r.box, cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2, h = 128;
     g.add(new T.LineLoop(new T.BufferGeometry().setFromPoints([[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, y]) => new T.Vector3(cx + x, cy + y, -.1))), mats.bed));
     if (fit) { const s = Math.hypot(...[0, 1, 2].map(i => b.max[i] - b.min[i])) * Math.max(1, 1 / cam.aspect); ctl.target.set(cx, cy, 0); cam.position.set(cx + s * .9, cy - s * 1.1, s * .9); ctl.update(); }
@@ -173,7 +175,7 @@
       ${dimH(-w, w, 0, 34, `channel ${(2 * w).toFixed(1)}`)}
       ${dimV(0, tb, 0, `clip ${tb}`)}${dimV(tb, tb + p.floor, 0, `floor ${p.floor}`)}${dimV(tb + p.floor, tb + ch, 0, `lip ${p.lipH}`)}${dimV(0, top, 84, `stack ${top.toFixed(1)} mm (${(top / 25.4).toFixed(2)}")`)}
       ${lab(130, Yy(top) + 10, 'Strip', -p.stripW / 2 + 1, top - 1.5)}${lab(130, Yy(tb + ch) + 4, 'Clip hook', -(xi - .2), zt)}${lab(130, Yy(tb + 1) + 2, 'Channel', -w + 1, tb + 1)}
-    </svg>${lay.troughs.length ? troughSection() : ''}</div>`;
+    </svg>${lay.elbowAt ? troughSection() : ''}</div>`;
   }
 
   function troughSection() {
@@ -202,7 +204,7 @@
   function labels() {
     $('cctV').textContent = P.cct + ' K'; $('briV').textContent = P.bri + '%';
     $('cct').disabled = P.fx !== 'white'; $('color').disabled = P.fx === 'white' || P.fx === 'rainbow';
-    $('legLIn').disabled = P.autoLegs || !P.left; $('legRIn').disabled = P.autoLegs || !P.right; $('cleatHIn').disabled = !P.cleatTIn; $('trough').disabled = !P.right; $('box').disabled = !P.right; $('troughEndIn').disabled = !P.right || !(P.trough || P.box); $('wireD').disabled = !P.trough || !P.right;
+    $('legLIn').disabled = P.autoLegs || !P.left; $('legRIn').disabled = P.autoLegs || !P.right; $('cleatHIn').disabled = !P.cleatTIn; $('trough').disabled = !P.right; $('box').disabled = !P.right; $('wireZIn').disabled = $('wireRunIn').disabled = !P.right || !(P.trough || P.box); $('wireD').disabled = !P.trough || !P.right;
   }
   const dl = rows => rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
   function rebuild() {
@@ -211,7 +213,6 @@
     const rows = [['Strip used', `${inch(lay.need)} of ${inch(P.stripL)}`]];
     if (lay.cutAt !== null) rows.push(['Cut the strip at', lay.cutAt > 0 ? `${lay.cutAt} mm (${inch(lay.cutAt)})` : 'too short to cut']);
     if (P.left) rows.push(['Left leg ends', `${inch(lay.Zs - lay.legDrop.l)} off floor`]); if (P.right) rows.push(['Right leg ends', `${inch(lay.Zs - lay.legDrop.r)} off floor`]);
-    if (lay.troughs.length || lay.cradleAt) rows.push(['Wire run ends', `${P.troughEndIn.toFixed(1)}" off floor`]);
     rows.push(['Stack off surface, strip', `${B.stackH(P).toFixed(1)} mm (${(B.stackH(P) / 25.4).toFixed(2)}")`]);
     $('fig').innerHTML = dl(rows);
     $('warn').innerHTML = [...new Set(lay.warn)].map(w => `<p class="warn">${w}</p>`).join('');
@@ -245,10 +246,10 @@
     const o = ['LIGHT BAR CUT LIST', '', `Wall to wall ${P.wallIn}", shelf underside ${P.shelfIn}"`, `Strip ${P.stripW} x ${P.stripT} mm, ${lay.need.toFixed(0)} mm used of ${P.stripL}`];
     if (lay.cutAt) o.push(`Cut the strip at ${lay.cutAt} mm (marks every ${P.cutPitch} mm)`);
     if (P.left) o.push(`Left leg ends ${inch(lay.Zs - lay.legDrop.l)} off the floor`); if (P.right) o.push(`Right leg ends ${inch(lay.Zs - lay.legDrop.r)} off the floor`);
-    if (lay.troughs.length || lay.cradleAt) o.push(`Wire run ends ${P.troughEndIn}" off the floor`);
-    o.push('', 'PRINT', ...list.map(b => `${String(b.qty).padStart(3)} x ${b.name} (${b.note})`), '', `Screws: ${lay.clips.length + (lay.cradleAt ? 2 : 0)} x #6 flat head. Check length against shelf thickness.`, ...(lay.tall ? [`${lay.tall} of them pass through a ${lay.T.toFixed(1)} mm spacer: use screws that much longer there.`, 'Glue one half of each splice key below the cleats; nothing behind it holds it in.'] : []),
-      '', 'CLIP CENTERS', ...lay.clips.map(c => c.run === 'Shelf' ? `Shelf: ${inch(c.o[0])} from left wall` : `${c.run}: ${inch(lay.Zs - c.o[2])} below shelf${c.S ? ', on spacer' : ''}`));
-    if (lay.cradleAt) o.push(`Controller cradle: center ${inch(lay.Zs - lay.cradleAt.o[2])} below shelf, right wall`);
+    if (wired()) o.push(`Wire turns toward the front ${P.wireZIn}" off the floor, ${P.wireRunIn}" to the controller cradle`);
+    o.push('', 'PRINT', ...list.map(b => `${String(b.qty).padStart(3)} x ${b.name} (${b.note})`), '', `Screws: ${lay.clips.length + (lay.cradleAt ? 2 : 0)} x #6 flat head. Check length against shelf thickness.`,
+      '', 'CLIP CENTERS', ...lay.clips.map(c => c.run === 'Shelf' ? `Shelf: ${inch(c.o[0])} from left wall` : `${c.run}: ${inch(lay.Zs - c.o[2])} below shelf${c.o[1] ? `, ${inch(-c.o[1])} in front of the light` : ''}`));
+    if (lay.cradleAt) o.push(`Controller cradle: center ${inch(lay.Zs - lay.cradleAt.o[2])} below shelf, ${inch(-lay.cradleAt.o[1])} in front of the light, right wall`);
     if (lay.warn.length) o.push('', 'WARNINGS', ...lay.warn);
     return o.join('\r\n') + '\r\n';
   }

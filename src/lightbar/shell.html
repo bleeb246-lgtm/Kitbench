@@ -89,11 +89,12 @@ details .g2 { margin-top:10px; }
           <label class="f">Shelf cleat thickness, in<input type="number" id="cleatTIn" step="0.125" min="0" max="3"></label>
           <label class="f">Shelf cleat height, in<input type="number" id="cleatHIn" step="0.25" min="0"></label>
         </div>
-        <p class="note">Cleats are the strips on the side walls that hold the shelf up. Set thickness to 0 if the corner is clean.</p>
-        <label class="ck"><input type="checkbox" id="trough"> Wire trough below the right leg</label>
+        <p class="note">Cleats are the strips on the side walls that hold the shelf up. The corner jogs over them and back to the wall. Set thickness to 0 if there are none.</p>
+        <label class="ck"><input type="checkbox" id="trough"> Wire trough from the right leg to the controller</label>
         <label class="ck"><input type="checkbox" id="box"> Controller cradle at the end of the wire run</label>
         <div class="g2">
-          <label class="f">Wire run ends, in off floor<input type="number" id="troughEndIn" step="0.25" min="0"></label>
+          <label class="f">Wire run height, in off floor<input type="number" id="wireZIn" step="0.25" min="0"></label>
+          <label class="f">Light to controller, in along wall<input type="number" id="wireRunIn" step="0.25" min="1"></label>
           <label class="f">Wire thickness, mm<input type="number" id="wireD" step="0.1" min="1" max="15"></label>
         </div>
         <dl class="fig" id="fig"></dl>
@@ -121,7 +122,7 @@ details .g2 { margin-top:10px; }
           <label class="f">Controller length, mm<input type="number" id="boxL" step="0.1" min="70" max="200"></label>
           <label class="f">Controller thickness, mm<input type="number" id="boxT" step="0.1" min="5" max="40"></label>
         </div>
-        <p class="note">Still estimated from photos: end cap length and radius, and controller thickness. The cradle hooks depend on that thickness.</p>
+        <p class="note">Still estimated from photos: end cap length and edge radius.</p>
       </section>
       <section class="s">
         <h2>Light</h2>

@@ -16,10 +16,10 @@
     clipBase: 3.2, clipGap: 0.15, hook: 1.0, armT: 1.6, armL: 16, screwD: 3.9, headD: 7.4,
     // site, inches
     wallIn: 64.2, shelfIn: 67, cleatTIn: 0.5, cleatHIn: 3.3125, legLIn: 27, legRIn: 27, autoLegs: true, left: true, right: true,
-    // wire trough below the right leg
-    trough: true, troughEndIn: 32.5, wireD: 4.45, capT: 1.2,
-    // light end cap 0.60 x 0.33 in and controller 1.50 x 3.81 in measured; ecL, capR and boxT are estimates
-    ecW: 15.24, ecT: 8.38, ecL: 13, capR: 3, box: true, boxW: 38.1, boxL: 96.77, boxT: 13,
+    // wire trough: down from the right leg, then along the wall toward the front to the controller
+    trough: true, wireZIn: 33.5, wireRunIn: 7, wireD: 4.45, capT: 1.2,
+    // light end cap 0.60 x 0.33 in and controller 1.50 x 3.81 in measured, 0.605 in thick; ecL and capR are estimates
+    ecW: 15.24, ecT: 8.38, ecL: 13, capR: 3, box: true, boxW: 38.1, boxL: 96.77, boxT: 15.37,
   };
   const END = 12.5, TAN = 50;                       // first hole from an end; corner tangent length
   const KEY_HALF = END + 25 + 6;                    // key reaches just past the second hole
@@ -28,7 +28,31 @@
   const chW = p => p.stripW + 2 * p.clr + 2 * p.lipT;
   const chH = p => p.floor + p.lipH;
   const cornerE = p => TAN + p.bendR + p.floor;     // corner leg, from the end to the other back plane
-  const cornerStrip = p => 2 * TAN + Math.PI / 2 * p.bendR;
+  // S-jog in the corner's wall leg: runs down the cleat face, then drops back to the wall below it.
+  // Both bends hold bendR at the strip back. It starts as high as the clip-height gap over the cleat edge allows.
+  function jog(p) {
+    const T = p.cleatTIn * IN; if (!(T > 0)) return null;
+    const r1 = p.bendR - p.floor, r2 = p.bendR + p.floor, th = Math.min(Math.PI / 4, Math.acos(Math.max(-1, 1 - T / (r1 + r2))));
+    const mid = Math.max(0, (T - (r1 + r2) * (1 - Math.cos(th))) / Math.sin(th)), drop = Math.min(T, p.clipBase - 1);
+    const len = (r1 + r2) * Math.sin(th) + mid * Math.cos(th), lead = Math.sqrt(r1 * r1 - (r1 - drop) ** 2);
+    return { T, th, r1, r2, mid, len, y0: Math.max(r2, p.cleatHIn * IN - p.clipBase - lead) };
+  }
+  // Channel back through the corner, shelf end to wall end: position, normal toward the light, strip length so far.
+  function cornerPath(p) {
+    const Rb = p.bendR + p.floor, J = jog(p), out = [{ x: 0, y: 0, nx: 0, ny: 1, s: 0 }];
+    let x = 0, y = 0, a = 0, s = 0;                  // a: heading, 0 = along the shelf, 90° = down the wall
+    const push = () => out.push({ x, y, nx: -Math.sin(a), ny: Math.cos(a), s });
+    const go = L => { if (L > 1e-6) { x += L * Math.cos(a); y += L * Math.sin(a); s += L; push(); } };
+    const turn = (ang, r, n) => {                   // r: channel-back radius; ang > 0 bends toward the light
+      const q = Math.sign(ang), cx = x - q * r * Math.sin(a), cy = y + q * r * Math.cos(a), a0 = a;
+      for (let k = 1; k <= n; k++) { a = a0 + ang * k / n; x = cx + q * r * Math.sin(a); y = cy - q * r * Math.cos(a); s += Math.abs(ang) / n * p.bendR; push(); }
+    };
+    go(TAN); turn(Math.PI / 2, Rb, 64);
+    if (J) { go(J.y0 - Rb); turn(-J.th, J.r1, 24); go(J.mid); turn(J.th, J.r2, 24); }
+    go(TAN); return out;
+  }
+  const cornerStrip = p => cornerPath(p).at(-1).s;
+  const cornerV = p => cornerPath(p).at(-1).y;      // wall leg, from the shelf-side back plane down
   const stackH = p => p.clipBase + p.floor + p.stripT;
 
   // Holes keep a fixed offset at both ends (the keys use them) and share out the middle.
@@ -60,25 +84,22 @@
     return K(prismY(M, K, prof, 0, L).subtract(K(M.Manifold.union(holes))));
   }
 
-  // Inside corner, printed on its side. Frame: enters along +X with its back on Y=0, leaves along +Y.
+  // Inside corner, printed on its side. Frame: enters along +X (shelf) with its back on Y=0, leaves along +Y (wall).
   // The upper lip is a 45° wedge so it needs no support.
   function corner(M, K, p) {
-    const Rb = p.bendR + p.floor, W = chW(p), n = 64, cx = TAN, cy = Rb;
-    const line = d => {                             // path offset d off the back
-      const r = Rb - d, pts = [[0, d]];
-      for (let k = 0; k <= n; k++) { const a = -Math.PI / 2 + Math.PI / 2 * k / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
-      pts.push([cx + Rb - d, cy + TAN]); return pts;
-    };
+    const W = chW(p), path = cornerPath(p), S = path.at(-1).s;
+    const line = d => path.map(q => [q.x + q.nx * d, q.y + q.ny * d]);
     const slab = (d, z0, z1) => K(K(K(M.CrossSection.ofPolygons([line(0).concat(line(d).reverse())], 'NonZero')).extrude(z1 - z0)).translate([0, 0, z0]));
     const parts = [slab(p.floor, 0, W), slab(p.floor + p.lipH, 0, p.lipT)];
     const steps = Math.max(1, Math.round(p.lipT / 0.2)), z = W - p.lipT;
     for (let k = 0; k < steps; k++) parts.push(slab(p.floor + Math.min(p.lipH, p.lipT * (k + 1) / steps), z + p.lipT * k / steps, k === steps - 1 ? W : z + p.lipT * (k + 1) / steps + 0.01));
-    const cyl = (x, y, ang) => K(K(K(M.Manifold.cylinder(p.floor + 2, p.holeD / 2, p.holeD / 2, 48, true)).rotate([0, 90, ang])).translate([x, y, W / 2]));
-    const m = p.floor / 2, cuts = [];
-    for (const t of [END, END + 25]) { cuts.push(cyl(t, m, 90)); cuts.push(cyl(cx + Rb - m, cy + TAN - t, 0)); }
-    const na = Math.max(1, Math.round(Math.PI / 2 * p.bendR / 25));
-    for (let k = 0; k < na; k++) { const a = -90 + 90 * (k + 0.5) / na, r = a * Math.PI / 180; cuts.push(cyl(cx + (Rb - m) * Math.cos(r), cy + (Rb - m) * Math.sin(r), a)); }
-    return K(K(M.Manifold.union(parts)).subtract(K(M.Manifold.union(cuts))));
+    const hole = s => {                             // removal hole square to the strip, s along it
+      const i = Math.max(1, path.findIndex(q => q.s >= s)), a = path[i - 1], b = path[i], u = (s - a.s) / (b.s - a.s), mix = k => a[k] + (b[k] - a[k]) * u, m = p.floor / 2;
+      return K(K(K(M.Manifold.cylinder(p.floor + 2, p.holeD / 2, p.holeD / 2, 48, true)).rotate([0, 90, Math.atan2(mix('ny'), mix('nx')) * 180 / Math.PI])).translate([mix('x') + mix('nx') * m, mix('y') + mix('ny') * m, W / 2]));
+    };
+    const Lm = S - 2 * TAN, n = Math.max(1, Math.round(Lm / 25)), at = [END, END + 25, S - END - 25, S - END];
+    for (let k = 0; k < n; k++) at.push(TAN + Lm * (k + 0.5) / n);
+    return K(K(M.Manifold.union(parts)).subtract(K(M.Manifold.union(at.map(hole)))));
   }
 
   // Splice key: sits in the clip-height gap behind the channel, four pegs up into the end holes.
@@ -148,6 +169,30 @@
   }
   const cap = (M, K, p, L) => prismY(M, K, both(capProf(p)), 0, L);
 
+  // Flat 90° elbow for the trough and its cover, one piece with both legs. a and b run from each end to
+  // the corner of the centreline. Enters along +Y, turns toward side q (-1 or +1) in X.
+  const ELR = 20;
+  function elbowSweep(M, K, prof, a, b, q) {
+    const st = [[0, 0, 0]], n = 32;                 // stations: x, y, heading
+    for (let k = 0; k <= n; k++) { const h = Math.PI / 2 * k / n; st.push([q * ELR * (1 - Math.cos(h)), a - ELR + ELR * Math.sin(h), h]); }
+    st.push([q * b, a, Math.PI / 2]);
+    const N = st.length - 1, cs = K(M.CrossSection.ofPolygons([prof.map(([x, z]) => [x, -z])], 'EvenOdd'));
+    return K(K(K(cs.extrude(N, N - 1)).rotate([-90, 0, 0])).warp(v => {
+      const [x, y, h] = st[Math.max(0, Math.min(N, Math.round(v[1])))], c = v[0];
+      v[0] = x + c * Math.cos(h); v[1] = y - q * c * Math.sin(h);
+    }));
+  }
+  function elbow(M, K, p, e) {                      // ka, kb: peg holes where a key joins that end
+    const at = []; if (e.ka) at.push([0, END], [0, END + 25]); if (e.kb) at.push([-(e.b - END), e.a], [-(e.b - END - 25), e.a]);
+    const s = elbowSweep(M, K, both(troughProf(p)), e.a, e.b, -1); if (!at.length) return s;
+    return K(s.subtract(K(M.Manifold.union(at.map(([x, y]) => K(K(M.Manifold.cylinder(p.floor + 2, p.holeD / 2, p.holeD / 2, 48)).translate([x, y, -1])))))));
+  }
+  // The cover's snap legs stop short of the bend: a curved leg is too stiff to flex.
+  function elbowCap(M, K, p, e) {
+    const w = chW(p) / 2 + 1, y = e.a - ELR;
+    return K(elbowSweep(M, K, both(capProf(p)), e.a, e.b, 1).subtract(box(M, K, -w, y - 1, SHO, ELR + 1, e.a + w, 40)));
+  }
+
   // Controller cradle: slot-shaped tray on the wall. Two side arms flex along their length and hook
   // over the box; both ends are open for the cable boots. Frame: X across, Y along the run, Z off the wall.
   const BX = { clr: 0.4, wall: 2, arm: 1.8, hook: 1.3, gate: 14 };
@@ -186,15 +231,8 @@
     return prismY(M, K, both(r), 0, p.ecL);
   }
 
-  // Block that packs a clip off the wall below a shelf cleat.
-  function spacer(M, K, p, T) {
-    const w = chW(p) / 2 + p.clipGap + p.armT, Lc = CLIP_HALF(p);
-    return K(box(M, K, -w, -Lc, 0, w, Lc, T).subtract(K(K(M.Manifold.cylinder(T + 2, 2.2, 2.2, 48)).translate([0, 0, -1]))));
-  }
-
   const BUILD = {
-    straight: (M, K, p, a) => straight(M, K, p, a.L, a.ends), trough: (M, K, p, a) => trough(M, K, p, a.L), cap: (M, K, p, a) => cap(M, K, p, a.L), cradle, ctrlBox, endCap, corner, key, clip,
-    spacer: (M, K, p, a) => spacer(M, K, p, a.T),
+    straight: (M, K, p, a) => straight(M, K, p, a.L, a.ends), trough: (M, K, p, a) => trough(M, K, p, a.L), cap: (M, K, p, a) => cap(M, K, p, a.L), cradle, ctrlBox, endCap, corner, elbow, elbowCap, key, clip,
   };
   function part(M, p, kind, arg) {
     const bin = [], K = o => (bin.push(o), o);
@@ -208,22 +246,24 @@
   // ---- layout: site dimensions in, placed parts and cut list out ----
   // World: X along the shelf from the left wall, Y front to back, Z up from the floor.
   function layout(p) {
-    const W = p.wallIn * IN, Zs = p.shelfIn * IN, E = cornerE(p), tb = p.clipBase, T = p.cleatTIn * IN, warn = [];
-    const xL = p.left ? T + tb : 0, xR = p.right ? W - T - tb : W, end = 8;
-    const sx0 = p.left ? xL + E : end, sx1 = p.right ? xR - E : W - end;
+    const W = p.wallIn * IN, Zs = p.shelfIn * IN, E = cornerE(p), Vc = cornerV(p), tb = p.clipBase, T = p.cleatTIn * IN, warn = [];
+    const xL = tb, xR = W - tb, end = 8;              // legs run on the wall itself; the corner jogs over the cleat
+    const sx0 = p.left ? T + tb + E : end, sx1 = p.right ? W - T - tb - E : W - end;
     const shelf = sx1 - sx0, nLeg = (p.left ? 1 : 0) + (p.right ? 1 : 0);
     const fixed = Math.max(0, shelf) + nLeg * cornerStrip(p);
     let legs = { l: 0, r: 0 };
     if (p.autoLegs) { const s = nLeg ? (p.stripL - fixed) / nLeg : 0; legs = { l: p.left ? s : 0, r: p.right ? s : 0 }; }
-    else legs = { l: p.left ? p.legLIn * IN - tb - E : 0, r: p.right ? p.legRIn * IN - tb - E : 0 };
-    for (const k of ['l', 'r']) if ((k === 'l' ? p.left : p.right) && legs[k] < 0) { warn.push(`${k === 'l' ? 'Left' : 'Right'} leg is shorter than the corner piece (${((tb + E) / IN).toFixed(1)}").`); legs[k] = 0; }
+    else legs = { l: p.left ? p.legLIn * IN - tb - Vc : 0, r: p.right ? p.legRIn * IN - tb - Vc : 0 };
+    for (const k of ['l', 'r']) if ((k === 'l' ? p.left : p.right) && legs[k] < 0) { warn.push(`${k === 'l' ? 'Left' : 'Right'} leg is shorter than the corner piece (${((tb + Vc) / IN).toFixed(1)}").`); legs[k] = 0; }
     if (shelf < 0) warn.push('The shelf is too short for two corners at this bend radius.');
 
-    const pcs = [], clips = [], keys = [], corners = [], strip = [], sizes = new Map(), troughs = [], tSizes = new Map(), endCaps = []; let cradleAt = null;
+    if (nLeg && Vc > 250) warn.push('The corner with its cleat jog is too long for a 256 mm bed.');
+
+    const pcs = [], clips = [], keys = [], corners = [], strip = [], sizes = new Map(), troughs = [], tSizes = new Map(), endCaps = []; let cradleAt = null, elbowAt = null;
     // A run: origin, travel t, outward normal n. Channel local X = t × n.
     if (reliefZ(p) + 1e-6 > p.floor - (p.ecT - p.stripT) / 2) warn.push('The end cap is too thick for this floor: raise the floor thickness.');
     const add3 = (a, b, s) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
-    function run(name, o, t, n, L, kA, kB, cleat, wire, litA, litB) {
+    function run(name, o, t, n, L, kA, kB, wire, litA, litB) {
       if (L < 1) return;
       if (litA) endCaps.push({ o, t: t.map(v => -v || 0), n, flip: true }); if (litB) endCaps.push({ o: add3(o, t, L), t, n });
       const count = Math.max(1, Math.ceil((L - 0.01) / p.maxLen)), pitch = L / count, len = pitch - p.jointGap;
@@ -238,59 +278,53 @@
         const half = CLIP_HALF(p), off = (k, lit) => Math.max(k ? KEY_HALF + half + 2 : half + 3, lit ? reliefL(p) + half + 2 : 0), lo = y0 + off(a, la), hi = y0 + len - off(b, lb);
         let at = p.clipsPer > 1 && hi - lo >= 2 * half + 4 ? [lo, hi] : hi >= lo ? [(lo + hi) / 2] : [];
         if (!at.length && !wire) warn.push(`${name} pieces are too short (${len.toFixed(0)} mm) to fit a clip between keys.`);
-        for (let c of at) {
-          let S = 0;
-          if (cleat) {                              // distance down from the shelf decides cleat or spacer
-            const d = q => cleat.dir > 0 ? cleat.off + L - q : cleat.off + q;
-            if (Math.abs(d(c) - cleat.H) < half + 1) {  // straddles the cleat edge: slide clear if there is room
-              const dn = c - cleat.dir * (cleat.H + half + 1 - d(c)), up = c + cleat.dir * (d(c) - cleat.H + half + 1);
-              if (dn >= lo && dn <= hi) c = dn; else if (up >= lo && up <= hi) c = up; else warn.push(`A clip on the ${name.toLowerCase()} lands on the bottom edge of the cleat.`);
-            }
-            if (d(c) > cleat.H) S = cleat.T;
-          }
-          clips.push({ run: name, o: add3(o, t, c), t, n, S });
-        }
+        for (const c of at) clips.push({ run: name, o: add3(o, t, c), t, n });
       }
       if (!wire) strip.push({ kind: 'line', o, t, n, L });
     }
-    const U = [0, 0, 1], D = [0, 0, -1], X = [1, 0, 0], Xm = [-1, 0, 0], zb = Zs - tb;
-    const cl = T > 0 ? { T, H: p.cleatHIn * IN, off: tb + E } : null;
-    const cor = (o, t, n) => { corners.push({ o, t, n }); strip.push({ kind: 'arc', o, t, n }); };
+    const U = [0, 0, 1], D = [0, 0, -1], X = [1, 0, 0], Xm = [-1, 0, 0], Fr = [0, -1, 0], zb = Zs - tb;
+    // One corner part serves both sides: it always enters from the shelf, so the left one is turned over.
+    const cor = (o, t, rev) => { corners.push({ o, t, n: D }); strip.push({ kind: 'arc', o, t, n: D, rev }); };
     if (p.left) {
       const L = legs.l;
-      run('Left wall', [xL, 0, zb - E - L], U, X, L, false, true, cl && { ...cl, dir: 1 }, false, true, false);
-      if (L >= 1) keys.push({ o: [xL, 0, zb - E], t: U, n: X });
-      cor([xL, 0, zb - E], U, X);
+      run('Left wall', [xL, 0, zb - Vc - L], U, X, L, false, true, false, true, false);
+      if (L >= 1) keys.push({ o: [xL, 0, zb - Vc], t: U, n: X });
+      cor([sx0, 0, zb], Xm, true);
       keys.push({ o: [sx0, 0, zb], t: X, n: D });
     }
-    if (shelf > 0) run('Shelf', [sx0, 0, zb], X, D, shelf, p.left, p.right, null, false, !p.left, !p.right);
+    if (shelf > 0) run('Shelf', [sx0, 0, zb], X, D, shelf, p.left, p.right, false, !p.left, !p.right);
     if (p.right) {
       keys.push({ o: [sx1, 0, zb], t: X, n: D });
-      cor([sx1, 0, zb], X, D);
+      cor([sx1, 0, zb], X, false);
       const L = legs.r;
-      if (L >= 1) keys.push({ o: [xR, 0, zb - E], t: D, n: Xm });
-      const zEnd = zb - E - L, zT = p.troughEndIn * IN, cr = p.box ? cradleL(p) + 2 : 0, tl = p.trough ? zEnd - zT - cr : 0, on = tl >= 48, keyed = on && tl >= 88;   // a short trough gets a clip instead of a key
-      if (p.trough && !on) warn.push(`No room for the wire trough: lower the wire run end to ${((zEnd - cr - 48) / IN).toFixed(1)}" or less.`);
-      if (p.box) {
-        cradleAt = { o: [W, 0, zT + cradleL(p) / 2], t: D, n: Xm };
-        if (zEnd - zT < cr) warn.push('The controller cradle overlaps the right leg.');
-      }
-      run('Right wall', [xR, 0, zb - E], D, Xm, L, true, keyed, cl && { ...cl, dir: -1 }, false, false, true);
+      if (L >= 1) keys.push({ o: [xR, 0, zb - Vc], t: D, n: Xm });
+      // Wire: down Lv to the turn, then Lh toward the front. The elbow takes a whole leg when it fits the bed.
+      const zEnd = zb - Vc - L, wz = p.wireZIn * IN, half = CLIP_HALF(p), kOff = KEY_HALF + half + 2, max = Math.min(240, p.maxLen);
+      const Lv = zEnd - wz, Lh = p.wireRunIn * IN - (p.box ? 2 : 0), least = ELR + 2 * half + 4, on = p.trough && Lv >= least && Lh >= least;
+      const a = Lv > max ? 110 : Lv, b = Lh > max ? 110 : Lh, keyed = on && (Lv > max || a >= ELR + kOff + half + 1);   // a short leg gets a clip instead of a key
+      if (p.trough && Lv < least) warn.push(`No room for the wire elbow: set the wire run height to ${((zEnd - least) / IN - 0.05).toFixed(1)}" or less.`);
+      if (p.trough && Lh < least) warn.push(`No room for the wire elbow: set the distance to the controller to ${((least + 2) / IN + 0.05).toFixed(1)}" or more.`);
+      if (p.box) cradleAt = { o: [W, -(p.wireRunIn * IN + cradleL(p) / 2), wz], t: Fr, n: Xm };
+      run('Right wall', [xR, 0, zb - Vc], D, Xm, L, true, keyed, false, false, true);
       if (on) {
+        const g = p.jointGap / 2, za = wz + a, kb = Lh > max;
         if (keyed) keys.push({ o: [xR, 0, zEnd], t: D, n: Xm });
-        run('Wire trough', [xR, 0, zEnd], D, Xm, tl, keyed, false, cl && { ...cl, dir: -1, off: cl.off + L }, true);
+        if (Lv > max) { run('Wire trough', [xR, 0, zEnd], D, Xm, Lv - a, true, true, true); keys.push({ o: [xR, 0, za], t: D, n: Xm }); }
+        elbowAt = { o: [xR, 0, za - g], t: D, n: Xm, arg: { a: a - g, b: b - g, ka: keyed, kb } };
+        const c1 = ((keyed ? kOff : half + 3) + a - ELR - half - 1) / 2, c2 = (ELR + half + 1 + b - (kb ? kOff : half + 3)) / 2;
+        clips.push({ run: 'Wire elbow', o: [xR, 0, za - c1], t: D, n: Xm }, { run: 'Wire elbow', o: [xR, -c2, wz], t: Fr, n: Xm });
+        if (kb) { keys.push({ o: [xR, -b, wz], t: Fr, n: Xm }); run('Wire trough', [xR, -b, wz], Fr, Xm, Lh - b, true, false, true); }
         if (p.wireD > wireW(p)) warn.push(`The wire is wider than the ${wireW(p).toFixed(1)} mm trough.`);
       }
     }
-    const legDrop = L => tb + E + L;
+    const legDrop = L => tb + Vc + L;
     const need = fixed + legs.l + legs.r;
     if (need > p.stripL + 0.5) warn.push(`Run needs ${(need / IN).toFixed(1)}" of strip; you have ${(p.stripL / IN).toFixed(1)}".`);
     if (Math.max(legDrop(legs.l), legDrop(legs.r)) > Zs) warn.push('A leg runs past the floor.');
     const spare = p.stripL - need;
     const cutAt = spare > 1 ? Math.floor((need + 0.01) / p.cutPitch) * p.cutPitch : null;
-    const tall = clips.filter(c => c.S > 0).length;
     return {
-      pcs, endCaps, cradleAt, troughs, tSizes: [...tSizes.values()], clips, keys, corners, strip, warn, need, spare, cutAt, tall, T, W, Zs,
+      pcs, endCaps, cradleAt, elbowAt, troughs, tSizes: [...tSizes.values()], clips, keys, corners, strip, warn, need, spare, cutAt, T, W, Zs,
       sizes: [...sizes.values()], legs, legDrop: { l: p.left ? legDrop(legs.l) : 0, r: p.right ? legDrop(legs.r) : 0 }, shelf,
     };
   }
@@ -298,14 +332,18 @@
   // Everything to print, with quantities.
   function bom(p, lay) {
     const out = lay.sizes.map(s => ({ kind: 'straight', arg: { L: s.L, ends: s.ends }, qty: s.qty, file: `${s.ends ? 'end-' : ''}straight-${s.L.toFixed(1)}mm`, name: `${s.ends ? 'End straight' : 'Straight'} ${s.L.toFixed(1)} mm`, note: s.runs.join(', ') + (s.ends ? ', relieved for the end cap' : '') }));
-    for (const s of lay.tSizes) for (const [kind, name, note] of [['trough', 'Wire trough', 'below the right leg'], ['cap', 'Trough cover', 'end-cap profile, prints face down']]) out.push({ kind, arg: { L: s.L }, qty: s.qty, file: `${kind === 'cap' ? 'trough-cover' : 'wire-trough'}-${s.L.toFixed(1)}mm`, name: `${name} ${s.L.toFixed(1)} mm`, note });
+    for (const s of lay.tSizes) for (const [kind, name, note] of [['trough', 'Wire trough', 'wire run'], ['cap', 'Trough cover', 'end-cap profile, prints face down']]) out.push({ kind, arg: { L: s.L }, qty: s.qty, file: `${kind === 'cap' ? 'trough-cover' : 'wire-trough'}-${s.L.toFixed(1)}mm`, name: `${name} ${s.L.toFixed(1)} mm`, note });
+    if (lay.elbowAt) {
+      const e = lay.elbowAt.arg, sz = `${e.a.toFixed(0)}x${e.b.toFixed(0)}mm`;
+      out.push({ kind: 'elbow', arg: e, qty: 1, file: `wire-elbow-${sz}`, name: `Wire elbow ${e.a.toFixed(0)} x ${e.b.toFixed(0)} mm`, note: 'flat 90°, down then toward the front' },
+        { kind: 'elbowCap', arg: e, qty: 1, file: `elbow-cover-${sz}`, name: `Elbow cover ${e.a.toFixed(0)} x ${e.b.toFixed(0)} mm`, note: 'prints face down' });
+    }
     if (lay.cradleAt) out.push({ kind: 'cradle', arg: {}, qty: 1, file: 'controller-cradle', name: 'Controller cradle', note: 'two #6 flat heads' });
-    if (lay.corners.length) out.push({ kind: 'corner', arg: {}, qty: lay.corners.length, file: 'inside-corner', name: 'Inside corner', note: `R${p.bendR} at the strip back` });
+    if (lay.corners.length) out.push({ kind: 'corner', arg: {}, qty: lay.corners.length, file: 'inside-corner', name: lay.T > 0 ? 'Inside corner with cleat jog' : 'Inside corner', note: `R${p.bendR} at the strip back, same part both sides` });
     if (lay.keys.length) out.push({ kind: 'key', arg: {}, qty: lay.keys.length, file: 'splice-key', name: 'Splice key', note: 'one per joint' });
     if (lay.clips.length) out.push({ kind: 'clip', arg: {}, qty: lay.clips.length, file: 'mount-clip', name: 'Mount clip', note: '#6 flat head each' });
-    if (lay.tall) out.push({ kind: 'spacer', arg: { T: lay.T }, qty: lay.tall, file: `spacer-${lay.T.toFixed(1)}mm`, name: `Clip spacer ${lay.T.toFixed(1)} mm`, note: 'below the cleats' });
     return out;
   }
 
-  root.LightBar = { IN, DEFAULTS, END, TAN, KEY_HALF, CLIP_HALF, BUILD, chW, chH, cornerE, cornerStrip, stackH, troughInner, troughH, troughX, wireW, capStrain, TW, troughProf, capProf, both, reliefL, reliefZ, cradleL, BX, keyPlate, holeYs, part, layout, bom };
+  root.LightBar = { IN, DEFAULTS, END, TAN, KEY_HALF, CLIP_HALF, BUILD, chW, chH, cornerE, cornerV, cornerPath, jog, ELR, cornerStrip, stackH, troughInner, troughH, troughX, wireW, capStrain, TW, troughProf, capProf, both, reliefL, reliefZ, cradleL, BX, keyPlate, holeYs, part, layout, bom };
 })(typeof window !== 'undefined' ? window : globalThis);
