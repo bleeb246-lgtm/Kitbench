@@ -17,20 +17,17 @@ const plate = name => { const q = { name, parts: [] }; plates.push(q); return q;
 const box = (q, b, x, y, r = 0) => { const s = solid(b).rotate([0, 0, r]), m = s.boundingBox().min; q.parts.push({ b, r, d: [x - m[0], y - m[1]] }); };
 const ref = (q, b, c, x, y, r) => { const a = r * Math.PI / 180; q.parts.push({ b, r, d: [x - c[0] * Math.cos(a) + c[1] * Math.sin(a), y - c[0] * Math.sin(a) - c[1] * Math.cos(a)] }); };
 
-// Test plate: short pieces plus one real corner, key and clip. Extra to the print list.
-const bit = (kind, arg, name) => ({ kind, arg, name }), short = bit('straight', { L: 100, ends: 1 }, 'Test end straight 100 mm');
-const t0 = plate('0 - TEST'); t0.extra = true;
-box(t0, corner, 40, 47); box(t0, short, 46, 82); box(t0, short, 70, 82);
-box(t0, bit('trough', { L: 100 }, 'Test trough 100 mm'), 94, 82); box(t0, bit('cap', { L: 100 }, 'Test cover 100 mm'), 160, 82);
-box(t0, key, 184, 82); box(t0, clip, 205, 82);
+// Test plate: one extra corner to prove the bends and the fit over the cleat.
+const t0 = plate('0 - TEST corner'); t0.extra = true; box(t0, corner, 60, 26);
 const s = plate('1 - straights'), row = [...Array(shelf.qty).fill(shelf), ...Array(leg.qty - 1).fill(leg), ...Array(end.qty - 1).fill(end)];
 const w = G.chW(p), pitch = (BED - EDGE - 19 - w) / (row.length - 1);
 row.forEach((b, i) => box(s, b, 19 + i * pitch, (BED - b.arg.L) / 2));
-const e = plate('2 - wire elbow, cover, corner'), X = 236, Y = 238;
-ref(e, elbow, [0, elbow.arg.a], X, Y, 0); ref(e, cover, [0, cover.arg.a], X - 24, Y - 24, -90); ref(e, corner, [G.cornerE(p), 0], X - 41, Y - 54, 90);
-const a = plate('3 - corner, legs, cradle');
-box(a, end, 24, 36); box(a, leg, 49, 36); box(a, corner, 74, 47); box(a, cradle, 80, 80);
-box(a, key, 196, 47); box(a, key, 217, 47); box(a, clip, 192, 150); box(a, clip, 220, 150);
+const e = plate('2 - wire elbow, cover, legs'), X = 236, Y = 238;
+ref(e, elbow, [0, elbow.arg.a], X, Y, 0); ref(e, cover, [0, cover.arg.a], X - 24, Y - 24, -90);
+box(e, end, 110, 14); box(e, leg, 140, 14);
+const a = plate('3 - corners, cradle');
+box(a, corner, 42, 24); box(a, corner, 29, 37); box(a, cradle, 60, 90);
+box(a, key, 200, 30); box(a, key, 221, 30); box(a, clip, 200, 135); box(a, clip, 200, 185);
 const h = plate('4 - keys and clips');
 for (let i = 0; i < key.qty - 2; i++) box(h, key, 24 + i * 19, 150);
 for (let i = 0; i < clip.qty - 2; i++) box(h, clip, 24 + (i % 6) * 34, 40 + Math.floor(i / 6) * 50);

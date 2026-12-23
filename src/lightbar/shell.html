@@ -107,9 +107,10 @@ details .g2 { margin-top:10px; }
           <label class="f">Thickness, mm<input type="number" id="stripT" step="0.1" min="1" max="15"></label>
           <label class="f">Length, mm<input type="number" id="stripL" step="1" min="100"></label>
           <label class="f">Cut mark spacing, mm<input type="number" id="cutPitch" step="0.5" min="5"></label>
-          <label class="f">Bend radius at strip back, mm<input type="number" id="bendR" step="1" min="12" max="110"></label>
+          <label class="f">Corner radius at strip back, mm<input type="number" id="bendR" step="1" min="12" max="110"></label>
+          <label class="f">Cleat jog radius, mm<input type="number" id="jogR" step="5" min="20" max="200"></label>
         </div>
-        <p class="note">Width and thickness are measured. Length and cut spacing are published figures, and bend radius is a guess.</p>
+        <p class="note">Width and thickness are measured. Length and cut spacing are published figures. Bigger radii put less peel load on the adhesive.</p>
       </section>
       <section class="s">
         <h2>End cap and controller</h2>

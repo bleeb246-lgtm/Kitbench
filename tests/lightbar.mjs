@@ -55,12 +55,12 @@ for (const [tag, over] of [['default', {}], ['thin strip', { stripW: 10, stripT:
   ok(vol(kw, c) < 1e-3, `${tag}: key fits the corner's wall end`);
   // cleat: face clipBase behind the upper leg, bottom edge cleatH below the shelf; wall behind it
   const cleat = M.Manifold.cube([Tj, p.cleatHIn * 25.4, 99]).translate([E + p.clipBase, -p.clipBase, -20]), wall = M.Manifold.cube([20, 400, 99]).translate([E + p.clipBase + Tj, -50, -20]);
-  ok(vol(c, cleat) < 1e-3 && vol(c.translate([0.6, 0, 0]), cleat) < 1e-3 && vol(c, wall) < 1e-3 && vol(kw, cleat) + vol(kw, wall) < 1e-3, `${tag}: corner and its key clear the cleat (0.6 mm to spare) and the wall`);
+  ok(vol(c, cleat) < 1e-3 && vol(c.translate([2, 0, 0]), cleat) < 1e-3 && vol(c, wall) < 1e-3 && vol(kw, cleat) + vol(kw, wall) < 1e-3, `${tag}: corner and its key clear the cleat (2 mm to spare) and the wall`);
   const pts = G.cornerPath(p), at = d => pts.map(q => [q.x + q.nx * d, q.y + q.ny * d]);
   const band = new M.CrossSection([at(p.floor + .05).concat(at(p.floor + p.stripT).reverse())], 'NonZero').extrude(p.stripW).translate([0, 0, (W - p.stripW) / 2]);
   ok(vol(band, c) < 0.05, `${tag}: strip follows the jog clear of the lips`);
   let rm = 1e9, kink = 0; pts.forEach((q, i) => { const b = pts[i - 1]; if (!b) return; const da = Math.acos(Math.min(1, q.nx * b.nx + q.ny * b.ny)); kink = Math.max(kink, da); if (da > 1e-6) rm = Math.min(rm, (q.s - b.s) / da); });
-  ok(near(rm, p.bendR, .5) && kink < .06, `${tag}: tightest strip bend R${rm.toFixed(1)}, corner ${(bb0 => [0, 1].map(i => (bb0.max[i] - bb0.min[i]).toFixed(0)).join(' x '))(c.boundingBox())} mm`);
+  ok(near(rm, Math.min(p.bendR, p.jogR), .5) && kink < .06, `${tag}: tightest strip bend R${rm.toFixed(1)}, corner ${(bb0 => [0, 1].map(i => (bb0.max[i] - bb0.min[i]).toFixed(0)).join(' x '))(c.boundingBox())} mm`);
   // elbow: cover seats, clips clear both legs, wire makes the turn
   const ea = { a: 134, b: 176, ka: true, kb: true }, el = G.BUILD.elbow(M, K, p, ea), lid = dz => G.BUILD.elbowCap(M, K, p, ea).transform([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, H + dz, 1]);
   ok(vol(el, lid(0)) < 0.05 && vol(el, lid(0.6)) > 0.1, `${tag}: elbow cover seats free and snaps (${vol(el, lid(0)).toFixed(3)} mm3)`);
@@ -76,7 +76,7 @@ for (const [tag, over] of [['default', {}], ['thin strip', { stripW: 10, stripT:
 }
 
 const sum = (p, l) => l.pcs.reduce((a, q) => a + q.L + p.jointGap, 0) + l.corners.length * G.cornerStrip(p);
-for (const [tag, over] of [['closet', {}], ['no cleat', { cleatTIn: 0 }], ['thick cleat', { cleatTIn: 1.5 }], ['L', { right: false }], ['shelf only', { left: false, right: false }], ['no box', { box: false }], ['no trough', { trough: false }], ['low wire', { wireZIn: 12 }], ['far box', { wireRunIn: 20 }], ['manual', { autoLegs: false, legLIn: 20, legRIn: 14 }]]) {
+for (const [tag, over] of [['closet', {}], ['no cleat', { cleatTIn: 0 }], ['thick cleat', { cleatTIn: 1.5, jogR: 60 }], ['L', { right: false }], ['shelf only', { left: false, right: false }], ['no box', { box: false }], ['no trough', { trough: false }], ['low wire', { wireZIn: 12 }], ['far box', { wireRunIn: 20 }], ['manual', { autoLegs: false, legLIn: 20, legRIn: 14 }]]) {
   const p = { ...G.DEFAULTS, ...over }, l = G.layout(p);
   ok(near(sum(p, l), l.need), `${tag}: pieces add up to the strip path (${l.need.toFixed(1)} mm)`);
   const joints = l.pcs.length + l.troughs.length + l.corners.length + (l.elbowAt ? 1 : 0) - 1;
@@ -92,6 +92,7 @@ for (const [tag, over] of [['closet', {}], ['no cleat', { cleatTIn: 0 }], ['thic
   }
   console.log('     ', G.bom(p, l).map(b => `${b.qty}x ${b.name}`).join(', '), '| drop', (l.legDrop.l / 25.4).toFixed(1), (l.legDrop.r / 25.4).toFixed(1), '| cut', l.cutAt, l.warn.join(' / '));
 }
+ok(G.layout({ ...G.DEFAULTS, cleatTIn: 1.5 }).warn.some(w => /256 mm bed/.test(w)), 'an oversize corner is flagged');
 const l = G.layout(G.DEFAULTS), p = G.DEFAULTS;
 // across the closet: clip + corner + shelf pieces + corner + clip = wall to wall
 ok(near(l.shelf + 2 * G.cornerE(p) + 2 * p.clipBase, (64.2 - 2 * p.cleatTIn) * 25.4), 'shelf run closes wall to wall at 64.2 in, less cleats');

@@ -7,7 +7,7 @@
 
   const DEFAULTS = {
     // strip, measured: 0.50 x 0.27 in. Length, cut spacing and bend radius are still unmeasured.
-    stripW: 12.7, stripT: 6.86, stripL: 2987, cutPitch: 100, bendR: 40,
+    stripW: 12.7, stripT: 6.86, stripL: 2987, cutPitch: 100, bendR: 75, jogR: 120,
     // channel
     clr: 0.4, lipT: 1.6, lipH: 2.5, floor: 2.4, holeD: 8, holePitch: 25,
     // printing
@@ -29,13 +29,13 @@
   const chH = p => p.floor + p.lipH;
   const cornerE = p => TAN + p.bendR + p.floor;     // corner leg, from the end to the other back plane
   // S-jog in the corner's wall leg: runs down the cleat face, then drops back to the wall below it.
-  // Both bends hold bendR at the strip back. It starts as high as the clip-height gap over the cleat edge allows.
+  // Both bends hold jogR at the strip back. It passes the cleat's bottom edge at least 2.2 mm clear, for paint and caulk.
   function jog(p) {
     const T = p.cleatTIn * IN; if (!(T > 0)) return null;
-    const r1 = p.bendR - p.floor, r2 = p.bendR + p.floor, th = Math.min(Math.PI / 4, Math.acos(Math.max(-1, 1 - T / (r1 + r2))));
-    const mid = Math.max(0, (T - (r1 + r2) * (1 - Math.cos(th))) / Math.sin(th)), drop = Math.min(T, p.clipBase - 1);
+    const r1 = p.jogR - p.floor, r2 = p.jogR + p.floor, th = Math.min(Math.PI / 4, Math.acos(Math.max(-1, 1 - T / (r1 + r2))));
+    const mid = Math.max(0, (T - (r1 + r2) * (1 - Math.cos(th))) / Math.sin(th)), drop = Math.max(0.1, Math.min(T, p.clipBase - 2.2));
     const len = (r1 + r2) * Math.sin(th) + mid * Math.cos(th), lead = Math.sqrt(r1 * r1 - (r1 - drop) ** 2);
-    return { T, th, r1, r2, mid, len, y0: Math.max(r2, p.cleatHIn * IN - p.clipBase - lead) };
+    return { T, th, r1, r2, mid, len, y0: Math.max(p.bendR + p.floor, p.cleatHIn * IN - p.clipBase - lead) };
   }
   // Channel back through the corner, shelf end to wall end: position, normal toward the light, strip length so far.
   function cornerPath(p) {
@@ -45,7 +45,7 @@
     const go = L => { if (L > 1e-6) { x += L * Math.cos(a); y += L * Math.sin(a); s += L; push(); } };
     const turn = (ang, r, n) => {                   // r: channel-back radius; ang > 0 bends toward the light
       const q = Math.sign(ang), cx = x - q * r * Math.sin(a), cy = y + q * r * Math.cos(a), a0 = a;
-      for (let k = 1; k <= n; k++) { a = a0 + ang * k / n; x = cx + q * r * Math.sin(a); y = cy - q * r * Math.cos(a); s += Math.abs(ang) / n * p.bendR; push(); }
+      for (let k = 1; k <= n; k++) { a = a0 + ang * k / n; x = cx + q * r * Math.sin(a); y = cy - q * r * Math.cos(a); s += Math.abs(ang) / n * (r - q * p.floor); push(); }
     };
     go(TAN); turn(Math.PI / 2, Rb, 64);
     if (J) { go(J.y0 - Rb); turn(-J.th, J.r1, 24); go(J.mid); turn(J.th, J.r2, 24); }
@@ -257,7 +257,7 @@
     for (const k of ['l', 'r']) if ((k === 'l' ? p.left : p.right) && legs[k] < 0) { warn.push(`${k === 'l' ? 'Left' : 'Right'} leg is shorter than the corner piece (${((tb + Vc) / IN).toFixed(1)}").`); legs[k] = 0; }
     if (shelf < 0) warn.push('The shelf is too short for two corners at this bend radius.');
 
-    if (nLeg && Vc > 250) warn.push('The corner with its cleat jog is too long for a 256 mm bed.');
+    if (nLeg && Vc > 250) warn.push('The corner with its cleat jog is too long for a 256 mm bed: reduce the jog or corner radius.');
 
     const pcs = [], clips = [], keys = [], corners = [], strip = [], sizes = new Map(), troughs = [], tSizes = new Map(), endCaps = []; let cradleAt = null, elbowAt = null;
     // A run: origin, travel t, outward normal n. Channel local X = t × n.
@@ -339,7 +339,7 @@
         { kind: 'elbowCap', arg: e, qty: 1, file: `elbow-cover-${sz}`, name: `Elbow cover ${e.a.toFixed(0)} x ${e.b.toFixed(0)} mm`, note: 'prints face down' });
     }
     if (lay.cradleAt) out.push({ kind: 'cradle', arg: {}, qty: 1, file: 'controller-cradle', name: 'Controller cradle', note: 'two #6 flat heads' });
-    if (lay.corners.length) out.push({ kind: 'corner', arg: {}, qty: lay.corners.length, file: 'inside-corner', name: lay.T > 0 ? 'Inside corner with cleat jog' : 'Inside corner', note: `R${p.bendR} at the strip back, same part both sides` });
+    if (lay.corners.length) out.push({ kind: 'corner', arg: {}, qty: lay.corners.length, file: 'inside-corner', name: lay.T > 0 ? 'Inside corner with cleat jog' : 'Inside corner', note: `R${p.bendR} at the strip back${lay.T > 0 ? `, jog R${p.jogR}` : ''}, same part both sides` });
     if (lay.keys.length) out.push({ kind: 'key', arg: {}, qty: lay.keys.length, file: 'splice-key', name: 'Splice key', note: 'one per joint' });
     if (lay.clips.length) out.push({ kind: 'clip', arg: {}, qty: lay.clips.length, file: 'mount-clip', name: 'Mount clip', note: '#6 flat head each' });
     return out;

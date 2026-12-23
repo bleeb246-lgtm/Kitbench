@@ -1,15 +1,15 @@
 (function () {
   'use strict';
-  const G = window.TrayGeom, B = window.LightBar, $ = id => document.getElementById(id), KEY = 'lightbar-v1', REV = 3;
+  const G = window.TrayGeom, B = window.LightBar, $ = id => document.getElementById(id), KEY = 'lightbar-v1', REV = 4;
   const VIEW = { benchIn: 32, fx: 'white', color: '#ff5a1f', cct: 4000, bri: 80 };
-  const NUM = ['wallIn', 'shelfIn', 'legLIn', 'legRIn', 'cleatTIn', 'cleatHIn', 'stripW', 'stripT', 'stripL', 'cutPitch', 'bendR', 'clr', 'lipH', 'floor', 'holeD', 'holePitch', 'maxLen', 'pegClr', 'clipGap', 'clipsPer', 'wireZIn', 'wireRunIn', 'wireD', 'ecW', 'ecT', 'ecL', 'capR', 'boxW', 'boxL', 'boxT', 'cct', 'bri'];
+  const NUM = ['wallIn', 'shelfIn', 'legLIn', 'legRIn', 'cleatTIn', 'cleatHIn', 'stripW', 'stripT', 'stripL', 'cutPitch', 'bendR', 'jogR', 'clr', 'lipH', 'floor', 'holeD', 'holePitch', 'maxLen', 'pegClr', 'clipGap', 'clipsPer', 'wireZIn', 'wireRunIn', 'wireD', 'ecW', 'ecT', 'ecL', 'capR', 'boxW', 'boxL', 'boxT', 'cct', 'bri'];
   const BOOL = ['left', 'right', 'autoLegs', 'trough', 'box'], TXT = ['fx', 'color'];
   const fresh = () => ({ ...B.DEFAULTS, ...VIEW });
   let P = fresh(), M = null, lay = null, list = [], tab = 'run', sel = 0;
   const cache = new Map();
 
   // Saved values that are just the old placeholder defaults give way to the measured ones.
-  const OLD = v => v === REV ? {} : v === 2 ? { boxT: 13 } : { stripW: 12.6, stripT: 6.8, cleatTIn: 0, cleatHIn: 3.5, wireD: 5, boxT: 13 };
+  const OLD = v => v === REV ? {} : v === 3 ? { bendR: 40 } : v === 2 ? { boxT: 13, bendR: 40 } : { stripW: 12.6, stripT: 6.8, cleatTIn: 0, cleatHIn: 3.5, wireD: 5, boxT: 13, bendR: 40 };
   const merge = o => { if (o) for (const k of [...NUM, ...BOOL, ...TXT]) if (typeof o[k] === typeof P[k] && OLD(o.rev)[k] !== o[k]) P[k] = o[k]; };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...P, rev: REV })); } catch (e) { /* private mode */ } };
   const inch = mm => (mm / 25.4).toFixed(1) + '"';
